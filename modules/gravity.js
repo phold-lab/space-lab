@@ -79,6 +79,7 @@
     root.innerHTML=`
       <div class="row gravity-heading">
         <h1>От чего зависит притяжение?</h1>
+        <button class="btn" id="back-radius" hidden>← К моему радиусу</button>
         <button class="btn" id="back-world">← В конструктор</button>
       </div>
       <div class="grid-2 gravity-grid">
@@ -94,13 +95,27 @@
             <button data-axis="R">Радиус</button><button data-axis="M">Масса</button>
           </div>
           <div class="row"><span id="held"></span><button id="restore">Сначала</button></div>
+          <details id="guess"><summary>Что будет при удвоении?</summary>
+            <p id="question"></p>
+            <div id="answers"></div>
+            <p id="verdict" role="status"></p>
+            <details class="gravity-more" id="patch-hint" hidden>
+              <summary>Подсказка на рисунке</summary>
+              <p>Участок сетки на сфере стал вдвое шире и вдвое выше. Сколько прежних участков поместится на нём?</p>
+              <svg viewBox="0 0 260 106" role="img" aria-label="Одна клетка до растяжения. После растяжения два ряда по две такие клетки.">
+                <path d="M30 33h40v40H30Z" fill="#ffda9933" stroke="#ffda99" stroke-width="2"/>
+                <path d="M90 53h36m-8-8 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2"/>
+                <path d="M150 13h80v80h-80Z" fill="#9ae4ff22" stroke="#9ae4ff" stroke-width="2"/>
+                <path d="M190 13v80M150 53h80" stroke="#9ae4ff" stroke-dasharray="4 3"/>
+              </svg>
+              <p>Масса та же. Во сколько раз больше стала площадь, во столько же раз слабее стало притяжение. Оставишь свой прогноз или выберешь другой?</p>
+            </details>
+            <button class="btn btn-primary" id="test-guess" hidden>Проверить в опыте</button>
+            <button class="btn" id="repeat-guess" hidden>Сделать новый прогноз</button>
+          </details>
           <div id="factors">${factors.map(v=>`<button data-factor="${v}">×${fmt(v)}</button>`).join('')}</div>
           <div id="relation" aria-live="polite"></div>
           <button class="btn btn-primary" id="keep-sample"></button>
-          <details id="guess"><summary>Что будет при удвоении?</summary>
-            <p id="question"></p>
-            <div id="answers"></div><p id="verdict" role="status"></p>
-          </details>
         </section>
       </div>
       <details class="gravity-more" id="gravity-notes"></details>
@@ -234,31 +249,69 @@
       explain();
       derive();
     }
+    let firstGuess, prediction;
+    function resetPrediction() {
+      firstGuess=prediction=null;
+      get('patch-hint').open=false;
+      get('verdict').textContent='';
+      get('patch-hint').hidden=get('test-guess').hidden=get('repeat-guess').hidden=true;
+      get('answers').hidden=false;
+      get('question').textContent=axis==='R'
+        ? 'Удвоим радиус, сохраним массу. Какой будет тяжесть по сравнению с исходной?'
+        : 'Удвоим массу, сохраним радиус. Какой будет тяжесть по сравнению с исходной?';
+      get('answers').innerHTML=[.25,.5,1,2,4].map(v=>`<button data-guess="${v}">×${fmt(v)}</button>`).join('');
+    }
     function setAxis(key) {
       axis=key;
       factor=1;
-      get('verdict').textContent='';
-      get('question').textContent='Если удвоить исходн'+(axis==='R'?'ый радиус':'ую массу')+', каким станет g по сравнению с исходным?';
-      get('answers').innerHTML=[.25,.5,1,2,4].map(v=>`<button data-guess="${v}">×${fmt(v)}</button>`).join('');
+      resetPrediction();
       render();
     }
-    get('guess').querySelector('summary').onclick=()=>{
-      if(!get('guess').open) setAxis(axis);
+    root.predictRadius = () => {
+      setAxis('R');
+      get('guess').open=true;
+      get('guess').after(get('back-radius'));
+      get('guess').querySelector('summary').focus();
+      get('guess').scrollIntoView({block:'center'});
     };
+    get('guess').querySelector('summary').onclick=()=>{
+      if(!get('guess').open && factor!==1 && prediction===null) setAxis(axis);
+    };
+    function predictionText() {
+      return firstGuess===prediction ? 'Твой прогноз ×'+fmt(prediction)+'.'
+        : 'Сначала ×'+fmt(firstGuess)+', теперь ×'+fmt(prediction)+'.';
+    }
     get('answers').onclick=e=>{
       const b=e.target.closest('button');
       if(!b)return;
-      const guess=Number(b.dataset.guess);
+      prediction=Number(b.dataset.guess);
+      firstGuess ??= prediction;
+      press('#answers','guess',prediction);
+      get('verdict').textContent=predictionText();
+      get('patch-hint').hidden=axis!=='R';
+      get('test-guess').hidden=false;
+    };
+    get('test-guess').onclick=()=>{
       factor=2;
       render();
-      press('#answers','guess',guess);
-      get('verdict').textContent='Твой прогноз ×'+fmt(guess)+'. В опыте ×'+fmt(values.gravityFactor)+'. '+
-        (guess===values.gravityFactor?'Совпало!':axis==='R'?'В знаменателе получилось 2 × 2.':'Масса входит в числитель без квадрата.');
+      get('patch-hint').hidden=get('test-guess').hidden=get('answers').hidden=true;
+      const change=values.gravityFactor;
+      get('verdict').textContent=predictionText()+' В опыте ×'+fmt(change)+'. '+
+        fmt(base.gravity,3)+' g⊕ × '+fmt(change)+' ≈ '+fmt(values.gravity,3)+' g⊕. '+
+        (axis==='R'?'Радиус удвоился, площадь выросла вчетверо (2 × 2). Осталась четверть прежней тяжести.':'При том же радиусе тяжесть удвоилась.');
+      get('repeat-guess').hidden=false;
+      get('repeat-guess').focus({preventScroll:true});
+      get('verdict').scrollIntoView({block:'nearest'});
+    };
+    get('repeat-guess').onclick=()=>{
+      setAxis(axis);
+      get('answers').querySelector('button').focus();
     };
     get('vary').querySelectorAll('button').forEach(b=>b.onclick=()=>setAxis(b.dataset.axis));
     get('restore').onclick=()=>setAxis(axis);
     function selectFactor(next) {
       get('guess').open=false;
+      resetPrediction();
       factor=next;
       render();
     }
@@ -269,7 +322,7 @@
       press('#same-gravity','trial',radius);
       get('trial-result').innerHTML = `<strong>Было ${fmt(base.gravity,4)} g⊕ · стало ${fmt(trial.gravity,4)} g⊕</strong>
         <p>Масса ×9, квадрат радиуса ×${radius**2}. Ускорение изменилось в отношении 9 / ${radius**2}.
-        ${trial.gravityFactor===1?'Множители сократились. Цель достигнута!':trial.gravityFactor>1?'Тяжесть выросла. Попробуй больший радиус.':'Тяжесть уменьшилась. Попробуй меньший радиус.'}</p>`;
+        ${trial.gravityFactor===1?'Множители сократились. Цель достигнута!':trial.gravityFactor>1?'Тяжесть выросла. Как изменить радиус, чтобы ослабить притяжение?':'Тяжесть уменьшилась. Как изменить радиус, чтобы усилить притяжение?'}</p>`;
     });
     get('orbit-double').onclick=()=>{
       selectFactor(1);
@@ -277,6 +330,7 @@
     };
     get('double-radius').onclick=()=>{
       get('guess').open=false;setAxis('R');factor=2;render();
+      if (!get('back-radius').hidden) get('back-world').before(get('back-radius'));
       root.scrollIntoView();
     };
     root.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{target=b.dataset.target;step=0;derive();});

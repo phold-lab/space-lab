@@ -178,6 +178,7 @@
               <div class="chain-steps" id="pw-chain"></div>
               <div class="controls-row">
                 <button class="jump-chip" id="explore-g">Как радиус влияет на гравитацию?</button>
+                <button class="jump-chip" id="try-radius">Подобрать радиус самому →</button>
                 <button class="jump-chip" id="pw-jump-roots">Как найти радиус по формуле?</button>
                 <button class="jump-chip" id="pw-jump-comp">Почему сжимаются недра?</button>
               </div>
@@ -319,6 +320,10 @@
     `;
 
     UI.bindInternalTabs(container);
+    container.querySelector('#pw-challenges').addEventListener('activate', () => {
+      const back = container.querySelector('#back-radius');
+      if (back) back.hidden = true;
+    });
 
     const $ = id => container.querySelector('#' + id);
     const presets = [
@@ -732,9 +737,83 @@
     }
 
     // --- Экран 4: 8 вызовов по планете ---
+    function radiusChallenge(id, title, mass, goal) {
+      const {ratio, radiusEarth} = C.computeFromMassAndGravity(mass, goal);
+      let previous;
+      return {
+        id, title, tag: 'Земные ед.', unit: 'R⊕',
+        mathPlanet: {name:title, mass, radius:radiusEarth, k:1, cube:false},
+        prompt: `Планета в ${mass} раз массивнее Земли. Какой радиус выбрать, чтобы у поверхности тяжесть была ${goal === 1 ? 'как на Земле' : 'в ' + goal + ' раза больше земной'}? Введи число земных радиусов.`,
+        explanation: `В земных единицах g = M / R². Чтобы получить ${goal} g⊕, нужно R² = ${mass} / ${goal} = ${ratio}. Радиус положительный, поэтому R = √${ratio} = ${radiusEarth} R⊕.`,
+        setup(card) {
+          const help = document.createElement('details');
+          help.className = 'gravity-more';
+          help.innerHTML = `<summary>Что меняется, когда растёт радиус?</summary>
+            <p>Представь, что радиус остался земным. Тогда тяжесть выросла бы в ${mass} раз. Если увеличить радиус, поверхность окажется дальше от центра и притяжение ослабнет.</p>
+            <p>В земных единицах делим массу на квадрат радиуса. На какое число нужно разделить ${mass}, чтобы получить ${goal}?</p>
+            <button class="jump-chip" data-algebra>Как перейти от квадрата к радиусу? Разобрать эту задачу →</button>
+            <p>На планете из конструктора можно проверить свою догадку.</p>
+            <button class="jump-chip" data-predict>Предсказать эффект удвоения радиуса →</button>
+            <button class="jump-chip">Почему квадрат? Разобрать на сфере →</button>`;
+          help.onclick = event => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            if (button.hasAttribute('data-algebra')) return UI.navigateTo('math', 'mt-roots');
+            UI.navigateTo('planet', 'pw-g-origin');
+            const back = $('back-radius');
+            back.hidden = false;
+            back.onclick = () => {
+              UI.navigateTo('planet', 'pw-challenges');
+              card.querySelector('input').focus();
+              card.scrollIntoView({block:'center'});
+            };
+            if (button.hasAttribute('data-predict')) {
+              $('gravity-lab').predictRadius();
+              return;
+            }
+            $('geometry').appendChild(back);
+            $('geometry').open = true;
+            $('geometry').querySelector('summary').focus();
+            $('geometry').scrollIntoView({block:'center'});
+          };
+          card.appendChild(help);
+        },
+        check(radius, fb) {
+          if (radius <= 0) {
+            fb.classList.add('hint');
+            fb.textContent = 'Радиус должен быть больше нуля.';
+            return;
+          }
+          const trial = C.gravityExperiment({mass:1, radius:1, gravity:1}, mass, radius);
+          if (!Number.isFinite(trial.gravity) || !Number.isFinite(trial.areaFactor)) {
+            fb.classList.add('hint');
+            fb.textContent = 'Такой радиус выходит за пределы расчёта. Попробуй число ближе к единице.';
+            return;
+          }
+          const hit = radius === radiusEarth;
+          const fmt = n => n < 1e-8 || n >= 1e8 ? n.toExponential(3).replace('.', ',') : UI.fmt(n, 4);
+          const r = String(radius).replace('.', ',');
+          const g = fmt(trial.gravity);
+          const sign = Number(g.replace(',', '.')) === trial.gravity ? '=' : '≈';
+          const result = `R = ${r} R⊕ → g ${sign} ${g} g⊕`;
+          fb.classList.add(hit ? 'ok' : 'hint');
+          fb.innerHTML = `<strong>${result}</strong><br>
+            ${mass} / (${r} × ${r}) ${sign} ${g}. Цель — ${goal} g⊕.
+            ${previous && previous !== result ? '<br>До этого ' + previous : ''}`;
+          previous = result;
+          const question = document.createElement('div');
+          question.textContent = hit
+            ? `Получилось! Почему квадрат радиуса должен был равняться ${ratio}?`
+            : g === String(goal) ? 'Почти! Числа на экране округлены. Попробуй точный радиус.'
+            : `Тяжесть ${trial.gravity > goal ? 'выше' : 'ниже'} цели. Увеличишь радиус или уменьшишь? Масса прежняя.`;
+          fb.appendChild(question);
+        }
+      };
+    }
+
     const planetChallenges = [
-      { id: 'pwc1', tag: 'Земные ед.', tagCls: 'badge-cyan', title: 'Вызов 1 · Земная тяжесть на гиганте', prompt: 'Масса M = 9 M⊕, желаемая тяжесть g = 1 g⊕. Какой нужен радиус R (в R⊕)?', answer: 3, unit: 'R⊕', explanation: 'R = √(9 / 1) = 3 R⊕. А средняя плотность равна 9 / 27 = 0,33 ρ⊕. Одной плотности для определения состава мало.' },
-      { id: 'pwc2', tag: 'Земные ед.', tagCls: 'badge-cyan', title: 'Вызов 2 · Суперземля 2g', prompt: 'Масса M = 8 M⊕, желаемая тяжесть g = 2 g⊕. Какой получится радиус R (в R⊕)?', answer: 2, unit: 'R⊕', explanation: 'R = √(8 / 2) = √4 = 2 R⊕.' },
+      radiusChallenge('pwc1', 'Вызов 1 · Земная тяжесть на гиганте', 9, 1),
+      radiusChallenge('pwc2', 'Вызов 2 · Тройная тяжесть', 12, 3),
       { id: 'pwc3', tag: 'Постоянная G', tagCls: 'badge-amber', title: 'Вызов 3 · Радиус планеты в СИ', prompt: 'В единицах СИ получилось G·M = 4 × 10¹³, а тяжесть g = 10 м/с². Какой радиус R в километрах?', answer: 2000, tol: 1, unit: 'км', explanation: 'R² = 4 × 10¹² м² → R = 2 × 10⁶ м = 2 000 км.' },
       { id: 'pwc4', tag: 'Постоянная G', tagCls: 'badge-amber', title: 'Вызов 4 · Поменяли саму G', prompt: 'Увеличили константу G во Вселенной в 9 раз при тех же M и g. Во сколько раз вырастет нужный радиус R?', answer: 3, unit: 'раз', explanation: 'R = √(G·M/g) → при росте G в 9 раз радиус вырастет в √9 = 3 раза.' },
       { id: 'pwc5', tag: 'Сжатие', tagCls: 'badge-violet', title: 'Вызов 5 · Сжатая суперземля 8 M⊕', prompt: 'Для каменной планеты 8 M⊕ при средней плотности Земли ∛8 = 2 R⊕. Сколько выходит по модели (R ≈ M^0,27)?', answer: 1.75, tol: 0.05, unit: 'R⊕', explanation: '8^0,27 ≈ 1,75 R⊕ — радиус примерно на 12% меньше, чем при средней плотности Земли.' },
@@ -746,7 +825,14 @@
     renderCavendish(2);
     renderCancelG(true);
     renderSIBody('earth');
-    UI.renderChallengeCards(container.querySelector('#pw-challenges-grid'), planetChallenges);
+    const chooseChallenge = UI.renderChallengeCards($('pw-challenges-grid'), planetChallenges, challenge => {
+      $('pw-challenges').mathPlanet = challenge.mathPlanet;
+    });
+    $('try-radius').onclick = () => {
+      chooseChallenge(0);
+      UI.navigateTo('planet', 'pw-challenges');
+      $('pwc1-val').focus();
+    };
     updateWorkbench();
   }
 

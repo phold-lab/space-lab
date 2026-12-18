@@ -96,9 +96,12 @@
       const source = active.mathPlanet ? active : document.getElementById('pw-workbench');
       if (planet === source.mathPlanet) return;
       planet = source.mathPlanet;
-      get('math-source').textContent = source.id === 'pw-workbench' ? planet.name : 'Опыт · '+document.getElementById('tab-'+source.id).textContent;
+      get('math-source').textContent = ['pw-challenges','pw-workbench'].includes(source.id) ? planet.name : 'Опыт · '+document.getElementById('tab-'+source.id).textContent;
       get('math-back').textContent = '← '+document.getElementById('tab-'+source.id).textContent;
-      get('math-back').onclick = () => window.SpaceLabUI.navigateTo('planet',source.id);
+      get('math-back').onclick = () => {
+        window.SpaceLabUI.navigateTo('planet',source.id);
+        source.querySelector('.challenge-card:not([hidden]) input')?.focus();
+      };
       start(planet.cube);
     });
   }

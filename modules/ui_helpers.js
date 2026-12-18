@@ -90,7 +90,7 @@
     window.scrollTo(0,0);
   }
 
-  function renderChallengeCards(container, list) {
+  function renderChallengeCards(container, list, onChoose) {
     container.className = 'challenge-list';
     container.innerHTML = `<div class="task-nav">
       <button class="btn" aria-label="Предыдущая задача">←</button>
@@ -104,6 +104,7 @@
       picker.selectedIndex = (index + list.length) % list.length;
       picker.previousElementSibling.textContent = 'Задача '+(picker.selectedIndex+1)+' из '+list.length+' ⌄';
       cards.forEach((card,i) => {card.hidden = i !== picker.selectedIndex;});
+      onChoose?.(list[picker.selectedIndex]);
     }
     prev.onclick = () => choose(picker.selectedIndex - 1);
     next.onclick = () => choose(picker.selectedIndex + 1);
@@ -139,6 +140,7 @@
         <div role="status" class="feedback" id="${ch.id}-fb"></div>
       `;
       container.appendChild(card);
+      ch.setup?.(card);
       card.querySelectorAll('input').forEach((input,i) => {
         const field = ch.type==='fork' ? ['нижняя граница','верхняя граница','ближайшее целое'][i] : 'ответ';
         input.setAttribute('aria-label',ch.title+', '+field);
@@ -173,6 +175,10 @@
             fb.textContent = 'Впиши число для проверки или открой разбор.';
             return;
           }
+          if (ch.check) {
+            ch.check(val, fb);
+            return;
+          }
           const tol = ch.tol ?? 0.05;
           if (Math.abs(val - ch.answer) <= tol) {
             fb.classList.add('ok');
@@ -190,6 +196,7 @@
       });
     });
     choose(0);
+    return choose;
   }
 
   window.SpaceLabUI = {
