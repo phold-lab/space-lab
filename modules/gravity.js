@@ -1,0 +1,291 @@
+(function () {
+  'use strict';
+  const C = window.SpaceLabCore;
+  const {fmt} = window.SpaceLabUI;
+  const factors = window.SpaceLabJournal.factors;
+  const symbols = {
+    g: ['Ускорение свободного падения', 'Показывает, как быстро меняется скорость падающего тела. При 1 g⊕ за секунду падения у поверхности без воздуха скорость увеличивается примерно на 9,81 м/с.'],
+    G: ['Гравитационная постоянная', 'Одна и та же для всех тел в нашей Вселенной. Её измеряют в опытах. В конструкторе можно вообразить Вселенную с другой G. Число рядом с G показывает, во сколько раз её изменили.'],
+    M: ['Масса планеты', 'При том же радиусе удвоение массы удваивает притяжение. Массу измеряют в килограммах. Здесь удобно считать в массах Земли.'],
+    R: ['Радиус планеты', 'Расстояние от центра до поверхности. В СИ его измеряют в метрах. Для спутника выше поверхности нужно прибавить высоту к радиусу.'],
+    '²': ['Квадрат радиуса', 'Два одинаковых множителя R · R. Удвоив радиус, получаем в знаменателе 2 · 2 = 4 прежних квадрата радиуса.'],
+    '·': ['Умножение', 'Для одной и той же G произведение G · M растёт во столько же раз, во сколько растёт масса.'],
+    '/': ['Деление', 'Дробная черта делит всё произведение сверху на квадрат расстояния снизу. Если делитель вырос вчетверо, частное уменьшится вчетверо при том же числителе.'],
+    '=': ['Равенство', 'Слева и справа одна и та же величина. Умножь обе части на R², и справа сокращается знаменатель.']
+  };
+  const paths = {
+    g: [
+      ['F = G · M · m / R²','По закону Ньютона планета массы M притягивает камешек массы m с силой F. На поверхности расстояние до центра равно R.'],
+      ['m · g = G · M · m / R²','Когда действует только притяжение, по второму закону Ньютона F = m · g. Подставим это вместо F.'],
+      ['g = G · M / R²','Делим обе части на массу камешка m. Она сокращается. Без сопротивления воздуха тяжёлый и лёгкий камешки падают с одинаковым ускорением.']
+    ],
+    M: [
+      ['g = G · M / R²','Известны ускорение у поверхности и радиус. Как узнать массу?'],
+      ['g · R² = G · M','Умножаем обе части на R², чтобы убрать деление справа.'],
+      ['M = g · R² / G','Делим обе части на G. Справа остаётся M. Поменяем части равенства местами.']
+    ],
+    R: [
+      ['g = G · M / R²','Известны масса и ускорение. Нужно найти радиус.'],
+      ['g · R² = G · M','Умножаем обе части на R². Теперь радиус вне знаменателя.'],
+      ['R² = G · M / g','Делим обе части на g. Получили квадрат радиуса.'],
+      ['R = √(G · M / g)','Какое число при умножении на себя даёт R²? Берём положительный корень, ведь радиус — длина.']
+    ]
+  };
+
+  function diagram() {
+    // An equal set of directions on both spheres. Dots are guides, not particles.
+    let grid = '';
+    for (let j=-3; j<=3; j++) {
+      const lat=j*Math.PI/8, radius=100*Math.cos(lat), y=100*Math.sin(lat);
+      grid+='<path d="M'+(-radius)+' '+y+'h'+(2*radius)+'"/>';
+      for (let i=-4;i<=4;i++) {
+        grid+='<circle cx="'+radius*Math.sin(i*Math.PI/9)+'" cy="'+y+'" r="1.35" fill="#b1f4ff"/>';
+      }
+    }
+    for(let i=1;i<=4;i++) grid+='<ellipse rx="'+100*Math.sin(i*Math.PI/9)+'" ry="100"/>';
+    return `<svg class="field" viewBox="0 0 420 262" role="img" aria-label="Размер сферы и расположение меток при изменении радиуса">
+      <defs>
+        <radialGradient id="sea" cx=".27" cy=".22" r=".81">
+          <stop stop-color="#499dca"/><stop offset=".48" stop-color="#255691"/><stop offset="1" stop-color="#101534"/>
+        </radialGradient>
+        <g id="sphere-grid">
+          <circle r="100" fill="url(#sea)" stroke="#95dfff"/>
+          <g fill="none" stroke="#a1e6ff" stroke-opacity=".35" stroke-width=".75">${grid}</g>
+          <path d="M0 0H100" stroke="white" stroke-width="1.4"/>
+          <circle r="3" fill="white"/><circle cx="100" r="3" fill="white"/>
+        </g>
+      </defs>
+      <g transform="translate(103 113)">
+        <g id="field-before"><use href="#sphere-grid"/><circle r="100" fill="none" stroke="#ffda99" stroke-width="2" stroke-dasharray="5 4"/></g>
+      </g>
+      <g transform="translate(317 113)">
+        <g id="field-ball"><use href="#sphere-grid"/></g>
+      </g>
+      <g text-anchor="middle" font-size="16" font-weight="500">
+        <text x="103" y="244" fill="#ffda99" id="original-g"></text>
+        <text x="317" y="244" fill="#9ae4ff" id="changed-g"></text>
+      </g>
+    </svg>`;
+  }
+
+  function show(root, base) {
+    if (!base) return;
+    if (root.planet === base) return root.refreshNotes();
+    const get=id=>root.querySelector('#'+id);
+    const formulas = window.SpaceLabFormulas;
+    const law = formulas.buttons([],symbols,letter=>
+      `${letter('g')}${letter('=')}<span class="fraction"><span class="num">${letter('G')}${letter('·')}${letter('M')}</span>
+       ${letter('/')}<span class="den">${letter('R')}${letter('²')}</span></span>`);
+    root.innerHTML=`
+      <div class="row gravity-heading">
+        <h1>От чего зависит притяжение?</h1>
+        <button class="btn" id="back-world">← В конструктор</button>
+      </div>
+      <div class="grid-2 gravity-grid">
+        <section class="gravity-view">
+          <div class="row"><strong class="experiment-name"></strong><span>G × ${fmt(base.k)}</span></div>
+          ${diagram()}
+          <div class="field-key">Обе сферы в одном масштабе</div>
+          <div class="grav-values" aria-live="polite"></div>
+        </section>
+        <section class="card experiment">
+          <h2>Измени одну величину</h2>
+          <div class="segmented" id="vary">
+            <button data-axis="R">Радиус</button><button data-axis="M">Масса</button>
+          </div>
+          <div class="row"><span id="held"></span><button id="restore">Сначала</button></div>
+          <div id="factors">${factors.map(v=>`<button data-factor="${v}">×${fmt(v)}</button>`).join('')}</div>
+          <div id="relation" aria-live="polite"></div>
+          <button class="btn btn-primary" id="keep-sample"></button>
+          <details id="guess"><summary>Что будет при удвоении?</summary>
+            <p id="question"></p>
+            <div id="answers"></div><p id="verdict" role="status"></p>
+          </details>
+        </section>
+      </div>
+      <details class="gravity-more" id="gravity-notes"></details>
+      <details class="gravity-more" id="geometry">
+        <summary>Почему в законе появляется квадрат?</summary>
+        <p>Площадь сферы S = 4πR². Если увеличить радиус вдвое, каждый участок сетки растянется в двух направлениях. Его площадь вырастет в 2 × 2 = 4 раза.</p>
+        <p>На рисунке число меток сохраняется. На единицу площади их станет вчетверо меньше. По закону Ньютона во столько же раз уменьшится g при той же массе. Метки обозначают одни и те же направления от центра. Сетка помогает представить зависимость, а закон проверяют наблюдениями и опытами.</p>
+        <p>Закон обратных квадратов связывает ускорение с расстоянием до центра. Можно увеличить саму планету при той же массе или поднять спутник над ней. Сравни эти два опыта.</p>
+        <div class="controls-row">
+          <button class="btn" id="double-radius">Удвоить исходный радиус</button>
+          <button class="btn" id="orbit-double">Поднять спутник до 2R от центра</button>
+        </div>
+      </details>
+      <div class="grid-2 gravity-grid">
+        <section class="card">
+          <h2>Что означает каждый знак?</h2>
+          <div class="live-law">${law}</div>
+          <div id="definition" aria-live="polite"></div>
+          <button class="jump-chip" id="symbol-link"></button>
+          <details id="gravity-units"></details>
+        </section>
+        <section class="card">
+          <h2>Как получить формулу?</h2>
+          <div id="solve" class="segmented"><button data-target="g">Найти g</button><button data-target="M">Найти M</button><button data-target="R">Найти R</button></div>
+          <div id="derivation" aria-live="polite"></div>
+          <div class="row"><button class="btn" id="previous">Назад</button><span id="position"></span><button class="btn btn-primary" id="next">Дальше</button></div>
+          <button class="jump-chip" id="gravity-math">Разобрать √ на этих числах →</button>
+        </section>
+      </div>
+      <details class="gravity-more" id="same-gravity">
+        <summary>Можно ли сохранить тяжесть на более массивной планете?</summary>
+        <p>Возьми исходную планету из конструктора. Массу увеличим в 9 раз. Каким сделать радиус, чтобы ускорение у поверхности осталось прежним?</p>
+        <div class="controls-row">${[1, 2, 3, 9].map(n=>`<button class="btn" data-trial="${n}">R × ${n}</button>`).join('')}</div>
+        <div id="trial-result" role="status"></div>
+        <details class="gravity-more"><summary>Разобрать решение</summary>
+          <p>Чтобы множитель 9 в числителе сократился, в знаменателе тоже нужна девятка. Значит, радиус должен вырасти в √9 = 3 раза.</p>
+        </details>
+      </details>
+      <div class="controls-row">
+        <button class="btn" id="open-fall">Падение камня →</button>
+        <button class="btn" id="open-orbit">Круговая орбита →</button>
+      </div>
+      <p class="dim law-scope">Считаем у поверхности сферически симметричной планеты без вращения. Модель показывает, как связаны масса, радиус и ускорение. Возможность существования такого мира здесь не проверяется. Числа округлены. Изменения остаются в опыте.</p>`;
+    let axis='R', factor=1, target='g', step=0, values;
+    const updateNotes = window.SpaceLabGravityNotes.bind(get('gravity-notes'), base, factors, selectFactor);
+    root.refreshNotes = () => updateNotes(axis,factor);
+    const motion = window.SpaceLabMotion;
+    get('open-fall').onclick = () => motion.open('fall');
+    get('open-orbit').onclick = () => motion.open('orbit');
+    root.recall = point => {
+      setAxis(point.axis);
+      selectFactor(point.factor);
+      if (point.kind==='fall' || point.kind==='orbit') motion.recall(point);
+    };
+    function press(group,key,value) {
+      root.querySelectorAll(group+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset[key]===String(value)));
+    }
+    formulas.bindUnits(get('gravity-units'),'gravity');
+    const explain = formulas.bindLaw(root.querySelector('.live-law'),symbols,(symbol,definition)=>{
+      const r = fmt(values.radius,4);
+      const m = fmt(values.mass,4);
+      const multiplier = fmt(base.k);
+      const readings={
+        g:fmt(values.gravity,3)+' g⊕ ≈ '+fmt(values.gravity*C.EARTH_G_SI,3)+' м/с²',
+        G:(base.k===1?'':fmt(base.k)+' × ')+'6,674 · 10⁻¹¹ Н·м²/кг²',
+        M:fmt(values.mass,4)+' M⊕', R:fmt(values.radius,3)+' R⊕ ≈ '+fmtIntKm(values.radius),
+        '²':r+' · '+r+' ≈ '+fmt(values.radius**2,4)+' R⊕²',
+        '·':'В земных единицах с множителем G × '+multiplier+' получаем '+multiplier+' · '+m+' ≈ '+fmt(base.k*values.mass,4),
+        '/':'В земных единицах '+fmt(base.k*values.mass,4)+' / '+fmt(values.radius**2,4)+' ≈ '+fmt(values.gravity,4),
+        '=':'g · R² = G · M'
+      };
+      const links = {
+        g:['gravity-motion','Проследить падение камня'],
+        M:['gravity-motion','Сравнить массу и вес камня'],
+        G:['cavendish','Как измерили G?'],
+        R:['gravity-motion','Сравнить радиус и высоту орбиты'],
+        '²':['geometry','Увидеть квадрат на сфере'],
+        '·':['gravity-notes','Открыть замеры'],
+        '/':['gravity-notes','Открыть замеры'],
+        '=':['solve','Преобразовать формулу']
+      };
+      const [id,caption] = links[symbol];
+      get('symbol-link').textContent = caption+' →';
+      get('symbol-link').onclick = () => {
+        if (id==='gravity-motion') return motion.open(symbol==='R'?'orbit':'fall',symbol==='M');
+        const destination = document.getElementById(id);
+        if (destination.tagName === 'DETAILS') destination.open = true;
+        if (symbol === '=') {target='R';step=1;derive();}
+        destination.scrollIntoView({block:'center'});
+        destination.querySelector('summary,button,input')?.focus({preventScroll:true});
+      };
+      get('definition').innerHTML=`<strong>${definition[0]}</strong><div>${readings[symbol]}</div><p>${definition[1]}</p>`;
+    });
+    function fmtIntKm(r) {return window.SpaceLabUI.fmtInt(r*C.EARTH_RADIUS_KM)+' км';}
+    function derive() {
+      const path=paths[target], last=step===path.length-1;
+      press('#solve','target',target);
+      const m=fmt(values.mass,4), r=fmt(values.radius,4), g=fmt(values.gravity,4), k=fmt(base.k);
+      const result={g:`${k} · ${m} / ${r}² ≈ ${g} g⊕`, M:`${g} · ${r}² / ${k} ≈ ${m} M⊕`, R:`√(${k} · ${m} / ${g}) ≈ ${r} R⊕`};
+      get('derivation').innerHTML=`<strong>${path[step][0]}</strong><p>${path[step][1]}</p>`+
+        (last?`<div class="numeric">В земных единицах при множителе G × ${k}<br> ${target} ≈ ${result[target]}</div>`:'');
+      get('position').textContent=(step+1)+' из '+path.length;
+      get('previous').disabled=step===0;
+      get('next').textContent=last?'С начала':'Дальше';
+    }
+    function render() {
+      const radial=axis==='R';
+      values=C.gravityExperiment(base,radial?1:factor,radial?factor:1);
+      root.closest('.panel').mathPlanet={...base,...values,cube:false};
+      press('#vary','axis',axis);
+      press('#factors','factor',factor);
+      get('held').textContent=radial?'Масса неизменна':'Радиус неизменен';
+      const size=radial?factor:1;
+      const scale=.94/Math.max(1,size);
+      get('field-before').style.transform='scale('+scale+')';
+      get('field-ball').style.transform='scale('+scale*size+')';
+      get('original-g').textContent='Было · '+fmt(base.gravity,3)+' g⊕';
+      get('changed-g').textContent='Стало · '+fmt(values.gravity,3)+' g⊕';
+      root.querySelector('.grav-values').innerHTML=[
+        ['Масса',fmt(values.mass,4)+' M⊕'],['Радиус',fmt(values.radius,3)+' R⊕'],['Ускорение',fmt(values.gravity,3)+' g⊕']
+      ].map(([key,val])=>`<div>${key}<strong>${val}</strong></div>`).join('');
+      const change=values.gravityFactor;
+      const area=values.areaFactor;
+      const times=n=>fmt(n)+(n>=5 && Number.isInteger(n)?' раз':' раза');
+      get('relation').innerHTML=factor===1?
+        `Множитель ×2 удвоит ${radial?'радиус':'массу'}. Как изменится ускорение g у поверхности?`:
+        `<strong>Ускорение ${change>1?'выросло':'уменьшилось'} в ${times(change>1?change:1/change)}</strong>
+        ${radial?'Площадь поверхности '+(area>1?'выросла':'уменьшилась')+' в '+times(area>1?area:1/area)+'. Делим исходное g на '+fmt(factor)+'².':'При том же радиусе умножаем исходное g на '+fmt(factor)+'.'}`;
+      updateNotes(axis, factor);
+      motion.setPlanet(values,axis,factor);
+      explain();
+      derive();
+    }
+    function setAxis(key) {
+      axis=key;
+      factor=1;
+      get('verdict').textContent='';
+      get('question').textContent='Если удвоить исходн'+(axis==='R'?'ый радиус':'ую массу')+', каким станет g по сравнению с исходным?';
+      get('answers').innerHTML=[.25,.5,1,2,4].map(v=>`<button data-guess="${v}">×${fmt(v)}</button>`).join('');
+      render();
+    }
+    get('guess').querySelector('summary').onclick=()=>{
+      if(!get('guess').open) setAxis(axis);
+    };
+    get('answers').onclick=e=>{
+      const b=e.target.closest('button');
+      if(!b)return;
+      const guess=Number(b.dataset.guess);
+      factor=2;
+      render();
+      press('#answers','guess',guess);
+      get('verdict').textContent='Твой прогноз ×'+fmt(guess)+'. В опыте ×'+fmt(values.gravityFactor)+'. '+
+        (guess===values.gravityFactor?'Совпало!':axis==='R'?'В знаменателе получилось 2 × 2.':'Масса входит в числитель без квадрата.');
+    };
+    get('vary').querySelectorAll('button').forEach(b=>b.onclick=()=>setAxis(b.dataset.axis));
+    get('restore').onclick=()=>setAxis(axis);
+    function selectFactor(next) {
+      get('guess').open=false;
+      factor=next;
+      render();
+    }
+    get('factors').querySelectorAll('button').forEach(b=>b.onclick=()=>selectFactor(Number(b.dataset.factor)));
+    root.querySelectorAll('[data-trial]').forEach(button=>button.onclick=()=>{
+      const radius = Number(button.dataset.trial);
+      const trial = C.gravityExperiment(base,9,radius);
+      press('#same-gravity','trial',radius);
+      get('trial-result').innerHTML = `<strong>Было ${fmt(base.gravity,4)} g⊕ · стало ${fmt(trial.gravity,4)} g⊕</strong>
+        <p>Масса ×9, квадрат радиуса ×${radius**2}. Ускорение изменилось в отношении 9 / ${radius**2}.
+        ${trial.gravityFactor===1?'Множители сократились. Цель достигнута!':trial.gravityFactor>1?'Тяжесть выросла. Попробуй больший радиус.':'Тяжесть уменьшилась. Попробуй меньший радиус.'}</p>`;
+    });
+    get('orbit-double').onclick=()=>{
+      selectFactor(1);
+      motion.recall({kind:'orbit',radius:200,phase:0});
+    };
+    get('double-radius').onclick=()=>{
+      get('guess').open=false;setAxis('R');factor=2;render();
+      root.scrollIntoView();
+    };
+    root.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{target=b.dataset.target;step=0;derive();});
+    get('next').onclick=()=>{step=(step+1)%paths[target].length;derive();};
+    get('previous').onclick=()=>{step--;derive();};
+    get('back-world').onclick=()=>window.SpaceLabUI.navigateTo('planet','pw-workbench');
+    setAxis('R');
+    get('gravity-math').onclick=()=>window.SpaceLabUI.navigateTo('math','mt-roots');
+    root.planet=base;
+  }
+  window.SpaceLabGravity={show};
+})();
