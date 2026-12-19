@@ -587,6 +587,18 @@ body.viewing {overflow:hidden}
 .results .answer {color:white; margin:3px 0 10px; column-gap:6px}
 .results strong {font-weight:450; color:#d6d4e8; font-size:14px}
 #pw-radius {display:block; font-size:34px; font-weight:600; line-height:1.25; letter-spacing:-.04em}
+.guessing-radius :is(#measure,#pair-label,#mini span,.properties) {display:none}
+#radius-lab .controls-row button {flex:1; min-height:42px}
+#radius-lab .controls-row {gap:6px}
+#radius-lab .btn {padding:7px}
+#radius-lab [aria-pressed=true] {background:var(--cyan-soft); color:var(--cyan); border-color:var(--cyan)}
+#radius-result:not(:empty),#larger-result:not(:empty) {padding:4px 0 12px; line-height:1.55; overflow-wrap:anywhere}
+#bigger-world {font-size:15px; line-height:1.5; margin-top:10px}
+#bigger-world summary {border-top:1px solid var(--border); color:var(--cyan); padding:13px 0}
+#world-pair {display:flex; align-items:center; justify-content:center; gap:30px; margin:6px auto 14px}
+#world-pair canvas {width:96px; border-radius:50%; background:radial-gradient(circle at 30% 25%,#a9e7ff,#305887 50%,#060c21 84%)}
+#world-pair canvas:first-child {width:48px}
+#return-world,#try-radius {margin-bottom:14px}
 #steps summary,.properties summary {font-size:14px; color:var(--text-muted); min-height:46px}
 #steps summary {color:#cabbff; border-top:1px solid var(--border)}
 .properties summary {margin-top:6px}

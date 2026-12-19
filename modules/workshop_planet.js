@@ -68,6 +68,124 @@
     };
   }
 
+  function mountRadiusLab($) {
+    const input = $('my-radius');
+    const result = $('radius-result');
+    const next = $('bigger-world');
+    const massChoices = next.querySelectorAll('[data-mass-scale]');
+    let planet, previous, solved = false, auto = false;
+
+    function gravity(value) {
+      const units = planet.si ? ' м/с²' : ' g⊕';
+      const g = planet.si ? value * C.EARTH_G_SI : value;
+      return Number(g.toPrecision(5)).toLocaleString('ru-RU', {maximumSignificantDigits:5}) + units;
+    }
+
+    function radius(value) {
+      return UI.fmt(value * (planet.si ? C.EARTH_RADIUS_KM : 1), 4) + $('radius-unit').textContent;
+    }
+
+    function clearComparison() {
+      next.open = false;
+      next.hidden = true;
+      $('larger-result').textContent = '';
+      massChoices.forEach(button => button.setAttribute('aria-pressed', false));
+    }
+
+    function display(calculated) {
+      $('radius-lab').hidden = calculated;
+      $('calculated-radius').hidden = !calculated;
+      $('pw-workbench').classList.toggle('guessing-radius', !calculated && !solved);
+      $('pw-lbl-g').lastChild.textContent = calculated ? 'Гравитация' : 'Нужная тяжесть';
+      $('save-planet').hidden = !calculated && !solved;
+      next.hidden = $('try-radius').hidden || !(calculated || solved);
+      if (!next.hidden) {
+        $('larger-goal').textContent = 'Радиус растёт с ' + radius(planet.radius) + ' до ' +
+          radius(2 * planet.radius) + '. Как изменить массу, чтобы сохранить ' + gravity(planet.gravity) + '?';
+      }
+      if (!calculated) $('steps').open = false;
+    }
+
+    $('show-radius').onclick = () => {
+      auto = true;
+      display(true);
+      $('steps').querySelector('summary').focus();
+    };
+    $('try-radius').onclick = () => {
+      auto = false;
+      next.open = false;
+      display(false);
+      input.focus();
+    };
+    input.oninput = () => {
+      solved = false;
+      clearComparison();
+      display(false);
+      result.textContent = '';
+    };
+    $('radius-attempt').onsubmit = event => {
+      event.preventDefault();
+      const value = UI.readNumber(input);
+      const guess = planet.si ? value / C.EARTH_RADIUS_KM : value;
+      if (!Number.isFinite(guess) || guess <= 0) {
+        result.textContent = 'Введи радиус больше нуля.';
+        return;
+      }
+      const trial = C.gravityExperiment(planet, 1, guess / planet.radius);
+      if (!Number.isFinite(trial.gravity) || trial.gravity <= 0) {
+        result.textContent = 'Радиус за пределами расчёта. Попробуй другое число.';
+        return;
+      }
+      solved = Math.abs(trial.gravityFactor - 1) <= 0.005;
+      const effect = input.value.trim() + $('radius-unit').textContent + ' → ' + gravity(trial.gravity);
+      const prior = previous && previous !== effect ? ' Было ' + previous + '.' : '';
+      previous = effect;
+      const direction = trial.gravityFactor > 1 ? 'Тяжесть выше цели.' : 'Тяжесть ниже цели.';
+      const prompt = solved
+        ? (Math.abs(trial.gravityFactor - 1) < 1e-10 ? 'Точно в цель!' : 'В пределах 0,5 % от цели.')
+        : direction + ' Как изменишь радиус?';
+      result.textContent = effect + '. Цель ' + gravity(planet.gravity) + '. ' + prompt + prior;
+      display(false);
+    };
+    next.ontoggle = () => {
+      if (!next.open) return;
+      for (const canvas of next.querySelectorAll('canvas')) {
+        const ctx = canvas.getContext('2d');
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+        ctx?.drawImage($('globe'), 0, 0, canvas.width, canvas.height);
+      }
+    };
+    massChoices.forEach(button => {
+      button.onclick = () => {
+        const factor = Number(button.dataset.massScale);
+        const trial = C.gravityExperiment(planet, factor, 2);
+        massChoices.forEach(b => b.setAttribute('aria-pressed', b === button));
+        const outcome = trial.gravityFactor === 1
+          ? 'Тяжесть та же! А объём вырос в восемь раз. Что стало со средней плотностью?'
+          : 'Цель ' + gravity(planet.gravity) + '. Попробуй другую массу.';
+        $('larger-result').textContent = 'Тяжесть ' + gravity(trial.gravity) +
+          '. Множитель ' + factor + ' / (2 × 2) = ' + UI.fmt(trial.gravityFactor) + '. ' + outcome;
+      };
+    });
+    $('return-world').onclick = () => {
+      next.open = false;
+      if (auto) $('try-radius').focus();
+      else input.focus();
+    };
+    return (base, byGravity, reset) => {
+      if (reset) auto = false;
+      solved = false;
+      planet = base;
+      previous = null;
+      input.value = '';
+      result.textContent = '';
+      $('radius-unit').textContent = planet.si ? ' км' : ' R⊕';
+      $('try-radius').hidden = !byGravity;
+      clearComparison();
+      display(auto || !byGravity);
+    };
+  }
+
   function mountPlanetWorkshop(container) {
     container.innerHTML = `
       <nav class="tabs" role="tablist" aria-label="Планета">
@@ -167,7 +285,20 @@
             <div id="gas-note" class="dim"></div>
           </div>
           <div role="status" id="input-note"></div>
-          <div class="results">
+          <div class="results" id="radius-lab">
+            <form id="radius-attempt">
+              <div class="row">
+                <label for="my-radius">Мой радиус</label>
+                <div class="number"><input id="my-radius" inputmode="decimal" autocomplete="off" placeholder="?"><span id="radius-unit"></span></div>
+              </div>
+              <div class="controls-row">
+                <button class="btn btn-primary">Проверить</button>
+                <button class="btn" type="button" id="show-radius">Рассчитать сразу</button>
+              </div>
+              <div id="radius-result" role="status"></div>
+            </form>
+          </div>
+          <div class="results" id="calculated-radius">
             <div class="row">
               <span><svg><use href="#radius"/></svg>Радиус планеты</span>
               <strong id="pw-km"></strong>
@@ -178,12 +309,25 @@
               <div class="chain-steps" id="pw-chain"></div>
               <div class="controls-row">
                 <button class="jump-chip" id="explore-g">Как радиус влияет на гравитацию?</button>
-                <button class="jump-chip" id="try-radius">Подобрать радиус самому →</button>
                 <button class="jump-chip" id="pw-jump-roots">Как найти радиус по формуле?</button>
                 <button class="jump-chip" id="pw-jump-comp">Почему сжимаются недра?</button>
               </div>
             </details>
+            <button class="jump-chip" id="try-radius">Подобрать радиус самому</button>
           </div>
+          <details id="bigger-world" hidden>
+            <summary>Как удвоить радиус и сохранить тяжесть?</summary>
+            <div id="world-pair" aria-hidden="true"><canvas width="144" height="144"></canvas><canvas width="144" height="144"></canvas></div>
+            <p id="larger-goal"></p>
+            <div class="controls-row" role="group" aria-label="Во сколько раз изменить массу">
+              <button class="btn" data-mass-scale="1">Та же</button>
+              <button class="btn" data-mass-scale="2">×2</button>
+              <button class="btn" data-mass-scale="4">×4</button>
+              <button class="btn" data-mass-scale="8">×8</button>
+            </div>
+            <div id="larger-result" role="status"></div>
+            <button class="jump-chip" id="return-world">← К моей планете</button>
+          </details>
           <button class="jump-chip" id="save-planet">Сохранить планету</button>
           <details class="properties">
             <summary>Другие свойства планеты<svg><use href="#down"/></svg></summary>
@@ -382,6 +526,7 @@
     }
 
     let currentPlanet, chartComp;
+    const radiusLab = mountRadiusLab($);
     $('pw-g-origin').addEventListener('activate', () => {
       window.SpaceLabGravity.show($('gravity-lab'), currentPlanet);
     });
@@ -491,6 +636,7 @@
       currentPlanet.name = window.SpaceLabJournal.usePlanet(currentPlanet,st);
       window.SpaceLabMotion.setPlanet(currentPlanet);
       $('pw-workbench').mathPlanet={...currentPlanet,cube:!mg};
+      radiusLab(currentPlanet, mg, reset);
       if ($('pw-compression').classList.contains('active')) renderMassRadiusChart();
     }
 
@@ -874,7 +1020,6 @@
       UI.navigateTo('planet', 'pw-challenges');
       $(id+'-val').focus();
     }
-    $('try-radius').onclick = () => openChallenge('pwc1');
     updateWorkbench();
   }
 
