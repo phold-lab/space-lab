@@ -90,9 +90,9 @@
           <div class="grav-values" aria-live="polite"></div>
         </section>
         <section class="card experiment">
-          <h2>Измени одну величину</h2>
+          <h2>Что изменим?</h2>
           <div class="segmented" id="vary">
-            <button data-axis="R">Радиус</button><button data-axis="M">Масса</button>
+            <button data-axis="R">Радиус</button><button data-axis="M">Масса</button><button data-axis="MR">Масса и радиус</button>
           </div>
           <div class="row"><span id="held"></span><button id="restore">Сначала</button></div>
           <details id="guess"><summary>Что будет при удвоении?</summary>
@@ -168,7 +168,13 @@
     root.recall = point => {
       setAxis(point.axis);
       selectFactor(point.factor);
-      if (point.kind==='fall' || point.kind==='orbit') motion.recall(point);
+      if (point.kind==='fall' || point.kind==='orbit') {
+        motion.recall(point);
+      } else {
+        get('gravity-notes').open = true;
+        get('gravity-notes').querySelector('summary').focus();
+        get('gravity-notes').scrollIntoView({block:'nearest'});
+      }
     };
     function press(group,key,value) {
       root.querySelectorAll(group+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset[key]===String(value)));
@@ -223,12 +229,14 @@
     }
     function render() {
       const radial=axis==='R';
-      values=C.gravityExperiment(base,radial?1:factor,radial?factor:1);
+      const both = axis === 'MR';
+      values=C.gravitySample(base,axis,factor);
       root.closest('.panel').mathPlanet={...base,...values,cube:false};
       press('#vary','axis',axis);
       press('#factors','factor',factor);
-      get('held').textContent=radial?'Масса неизменна':'Радиус неизменен';
-      const size=radial?factor:1;
+      get('held').textContent = both ? 'Один множитель для M и R'
+        : radial ? 'Масса неизменна' : 'Радиус неизменен';
+      const size=axis==='M'?1:factor;
       const scale=.94/Math.max(1,size);
       get('field-before').style.transform='scale('+scale+')';
       get('field-ball').style.transform='scale('+scale*size+')';
@@ -240,7 +248,11 @@
       const change=values.gravityFactor;
       const area=values.areaFactor;
       const times=n=>fmt(n)+(n>=5 && Number.isInteger(n)?' раз':' раза');
-      get('relation').innerHTML=factor===1?
+      if (both) {
+        get('relation').innerHTML = factor === 1
+          ? 'При удвоении радиуса тяжесть всегда уменьшается вчетверо? Проверь, что будет, если удвоить ещё и массу.'
+          : `<strong>Тяжесть ×${fmt(change,4)}</strong>Масса ×${fmt(factor)}, квадрат радиуса ×${fmt(area)}. Множитель для g равен ${fmt(factor)} / ${fmt(area)} ≈ ${fmt(change,4)}.`;
+      } else get('relation').innerHTML=factor===1?
         `Множитель ×2 удвоит ${radial?'радиус':'массу'}. Как изменится ускорение g у поверхности?`:
         `<strong>Ускорение ${change>1?'выросло':'уменьшилось'} в ${times(change>1?change:1/change)}</strong>
         ${radial?'Площадь поверхности '+(area>1?'выросла':'уменьшилась')+' в '+times(area>1?area:1/area)+'. Делим исходное g на '+fmt(factor)+'².':'При том же радиусе умножаем исходное g на '+fmt(factor)+'.'}`;
@@ -256,8 +268,9 @@
       get('verdict').textContent='';
       get('patch-hint').hidden=get('test-guess').hidden=get('repeat-guess').hidden=true;
       get('answers').hidden=false;
-      get('question').textContent=axis==='R'
-        ? 'Удвоим радиус, сохраним массу. Какой будет тяжесть по сравнению с исходной?'
+      get('question').textContent = axis==='MR'
+        ? 'Удвоим и массу, и радиус. Как изменится тяжесть относительно исходной?'
+        : axis==='R' ? 'Удвоим радиус, сохраним массу. Какой будет тяжесть по сравнению с исходной?'
         : 'Удвоим массу, сохраним радиус. Какой будет тяжесть по сравнению с исходной?';
       get('answers').innerHTML=[.25,.5,1,2,4].map(v=>`<button data-guess="${v}">×${fmt(v)}</button>`).join('');
     }
@@ -298,7 +311,8 @@
       const change=values.gravityFactor;
       get('verdict').textContent=predictionText()+' В опыте ×'+fmt(change)+'. '+
         fmt(base.gravity,3)+' g⊕ × '+fmt(change)+' ≈ '+fmt(values.gravity,3)+' g⊕. '+
-        (axis==='R'?'Радиус удвоился, площадь выросла вчетверо (2 × 2). Осталась четверть прежней тяжести.':'При том же радиусе тяжесть удвоилась.');
+        (axis==='MR'?'Масса даёт множитель 2, квадрат радиуса даёт делитель 4. Получаем 2 / 4.':
+        axis==='R'?'Радиус удвоился, площадь выросла вчетверо (2 × 2). Осталась четверть прежней тяжести.':'При том же радиусе тяжесть удвоилась.');
       get('repeat-guess').hidden=false;
       get('repeat-guess').focus({preventScroll:true});
       get('verdict').scrollIntoView({block:'nearest'});

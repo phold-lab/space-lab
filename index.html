@@ -796,9 +796,18 @@ body.viewing {overflow:hidden}
 #compression-lab [aria-pressed=true] {background:var(--violet-soft); border-color:var(--accent); color:white}
 #density-result {padding:16px; background:var(--bg-elevated); border-radius:14px; margin:16px 0 6px; color:var(--text-muted)}
 #density-result strong {display:block; color:var(--amber); margin-bottom:6px}
-#density-guess summary {min-height:44px; color:var(--accent)}
-#density-guess summary::after {content:'+';margin-left:auto}
-#density-guess[open] summary::after {content:'−'}
+#density-guess > summary {min-height:44px; color:var(--accent)}
+#density-guess > summary::after {content:'+';margin-left:auto}
+#density-guess[open] > summary::after {content:'−'}
+#density-verdict {color:var(--cyan)}
+.density-layers {display:flex; justify-content:center; gap:16px; margin:12px 0}
+.density-layers figure {margin:0; text-align:center; color:var(--text-muted); font-size:14px}
+.density-layer {
+  display:grid; grid-template-columns:repeat(2, 1fr); gap:2px;
+  width:64px; aspect-ratio:1; margin:0 auto 6px; color:var(--cyan);
+}
+.density-layer > * {border:1px solid currentColor; background:#9ae4ff22}
+.density-layer > b {background:var(--amber); color:var(--amber)}
 @media (max-width:740px) {
   .section-ball {max-height:206px}
   .density-presets button {padding-inline:7px}
@@ -1150,6 +1159,12 @@ body.viewing {overflow:hidden}
     };
   }
 
+  function gravitySample(base, axis, factor) {
+    const massFactor = axis === 'R' ? 1 : factor;
+    const radiusFactor = axis === 'M' ? 1 : factor;
+    return gravityExperiment(base, massFactor, radiusFactor);
+  }
+
   // Straight motion with a constant net force along the initial velocity (SI).
   function straightMotion(initial, force, mass, time) {
     const acceleration = force / mass;
@@ -1366,7 +1381,7 @@ body.viewing {overflow:hidden}
     toSci,
     toEvenSci,
     classifyMaterial,
-    gravityExperiment,
+    gravityExperiment, gravitySample,
     probeFlight,
     freeFall,
     circularOrbit,
@@ -2098,6 +2113,7 @@ body.viewing {overflow:hidden}
     coast: ['Равномерное движение','t (с)','Путь (м)'],
     thrust: ['Разгон','t (с)','v (м/с)'],
     R: ['Радиус и притяжение','R (R⊕)','g (g⊕)'],
+    MR: ['Масса и радиус вместе','Общий множитель','g (g⊕)'],
     M: ['Масса и притяжение','M (M⊕)','g (g⊕)'],
     density: ['Сжатие недр','R (R⊕)','ρ (ρ⊕)'],
     fall: ['Падение','t (с)','Путь (м)'],
@@ -2112,7 +2128,7 @@ body.viewing {overflow:hidden}
       return p.kind==='coast' || (between(p.mass,1,6) && between(p.force,0,12) && [0,3,6].includes(p.burn));
     }
     if (p.kind==='density') return Number.isInteger(p.percent) && between(p.percent,50,100);
-    if (!['M','R'].includes(p.axis) || !factors.includes(p.factor)) return false;
+    if (!['M','R','MR'].includes(p.axis) || !factors.includes(p.factor)) return false;
     if (p.kind===p.axis) return true;
     if (p.kind==='fall') return between(p.time,0,120) && between(p.mass,1,10);
     return p.kind==='orbit' && between(p.radius,125,400) && between(p.phase,0,100);
@@ -2208,11 +2224,14 @@ body.viewing {overflow:hidden}
     UI.navigateTo('journal');
     document.getElementById('tab-mod-journal').focus({preventScroll:true});
   }
+  function factorLabel({axis, factor}) {
+    return (axis === 'MR' ? 'M и R' : axis)+' × '+number(factor);
+  }
   function titleFor(p) {
     let title = series[p.kind][0];
     if (p.kind==='coast' || p.kind==='thrust') title += ' · '+p.initial+' м/с в начале';
     if (p.kind==='thrust') title += ' · '+p.mass+' кг · '+p.force+' Н на '+p.burn+' с';
-    if (p.kind==='fall' || p.kind==='orbit') title += ' · '+p.axis+' × '+number(p.factor);
+    if (p.kind==='fall' || p.kind==='orbit') title += ' · '+factorLabel(p);
     if (p.kind==='fall') title += ' · '+p.mass+' кг';
     return title;
   }
@@ -2225,7 +2244,7 @@ body.viewing {overflow:hidden}
       const x = C.compressionExperiment(world,p.percent/100);
       return [x.radius,x.density];
     }
-    const x = C.gravityExperiment(world,p.axis==='M'?p.factor:1,p.axis==='R'?p.factor:1);
+    const x = C.gravitySample(world,p.axis,p.factor);
     if (p.kind==='fall') {
       const f = C.freeFall(x,p.time/120);
       return [f.time,f.distance];
@@ -2234,6 +2253,7 @@ body.viewing {overflow:hidden}
       const o = C.circularOrbit(x,p.radius/100);
       return [o.radius/1000,o.speed/1000];
     }
+    if (p.axis==='MR') return [p.factor,x.gravity];
     return [p.axis==='M'?x.mass:x.radius,x.gravity];
   }
   function graph(rows, horizontal, vertical) {
@@ -2322,7 +2342,7 @@ body.viewing {overflow:hidden}
           <tbody>${rows.map(({x,y,p})=>`<tr><td>${number(x)}</td><td>${number(y)}</td>
             <td><button class="btn">${p.kind==='orbit'?p.phase+'% круга':'К опыту'} →</button></td>
             <td><button aria-label="Удалить этот замер">×</button></td></tr>`).join('')}</tbody></table>
-          ${graph(rows,horizontal,vertical)||'<p class="dim">Измени одну величину и запиши ещё один замер для графика.</p>'}</div>`;
+          ${graph(rows,horizontal,vertical)||'<p class="dim">Измени условия и запиши ещё один замер для графика.</p>'}</div>`;
         section.querySelectorAll('tbody tr').forEach((tr,i)=>{
           const [load,drop] = tr.querySelectorAll('button');
           load.onclick = () => restore(w,rows[i].p);
@@ -2333,7 +2353,7 @@ body.viewing {overflow:hidden}
     }
     root.addEventListener('activate',render);
   }
-  window.SpaceLabJournal = {usePlanet,save,has,remove,record,refreshButtons,storageNote,open,factors,
+  window.SpaceLabJournal = {usePlanet,save,has,remove,record,refreshButtons,storageNote,open,factors,factorLabel,
     setup(callback) {
       restore = callback;
       document.getElementById('save-planet').onclick = () => {save();open();};
@@ -2354,6 +2374,7 @@ body.viewing {overflow:hidden}
     const point = f => ({kind:axis,axis,factor:f});
     root.innerHTML = `
       <summary>Мои замеры <span id="note-count"></span></summary>
+      <p id="paired-samples" role="status"></p>
       <div class="grid-2">
         <div>
           <p id="note-held"></p>
@@ -2392,36 +2413,57 @@ body.viewing {overflow:hidden}
       axis = nextAxis;
       factor = nextFactor;
       const radial = axis === 'R';
+      const both = axis === 'MR';
       const points = factors.filter(f => journal.has(point(f)));
       const measured = points.includes(factor);
       save.disabled = measured;
       save.textContent = measured ? 'Замер записан ✓' : 'Записать замер';
-      get('note-count').textContent = (radial?'Радиус':'Масса')+' · '+points.length+'/'+factors.length;
-      get('note-held').textContent = radial ? 'Во всех строках M = '+fmt(base.mass,4)+' M⊕' : 'Во всех строках R = '+fmt(base.radius,4)+' R⊕';
+      const label = both ? 'Масса и радиус' : radial ? 'Радиус' : 'Масса';
+      get('note-count').textContent = label+' · '+points.length+'/'+factors.length;
+      get('note-held').textContent = both
+        ? 'Умножаем на одно число массу и радиус исходной планеты.'
+        : radial ? 'Во всех строках M = '+fmt(base.mass,4)+' M⊕' : 'Во всех строках R = '+fmt(base.radius,4)+' R⊕';
+      const pair = get('paired-samples');
+      pair.hidden = true;
+      if (axis !== 'M' && factor !== 1 && measured) {
+        const other = both ? 'R' : 'MR';
+        pair.hidden = false;
+        if (journal.has({kind:other,axis:other,factor})) {
+          const fixed = window.SpaceLabCore.gravitySample(base,'R',factor);
+          const scaled = window.SpaceLabCore.gravitySample(base,'MR',factor);
+          pair.textContent = `Было ${fmt(base.gravity,4)} g⊕. В обоих замерах радиус ×${fmt(factor)}, G прежняя. При исходной массе получаем ${fmt(fixed.gravity,4)} g⊕, при массе ×${fmt(factor)} — ${fmt(scaled.gravity,4)} g⊕. Какое условие важно для прогноза?`;
+        } else {
+          pair.textContent = `Для сравнения выбери «${both?'Радиус':'Масса и радиус'}» и запиши замер ×${fmt(factor)}.`;
+        }
+      }
       get('note-storage').textContent = journal.storageNote();
       const samples = points.map(f => ({
-        f, ...window.SpaceLabCore.gravityExperiment(base,radial?1:f,radial?f:1)
+        f, ...window.SpaceLabCore.gravitySample(base,axis,f)
       }));
       get('note-table').innerHTML = samples.length ? `
         <table aria-label="Сохранённые расчёты">
-          <thead><tr><th>Множитель</th><th>${axis} (${axis}⊕)</th><th>g (g⊕)</th><th></th></tr></thead>
+          <thead><tr><th>Множитель</th><th>${both?'M и R (M⊕, R⊕)':axis+' ('+axis+'⊕)'}</th><th>g (g⊕)</th><th></th></tr></thead>
           <tbody>${samples.map(s=>`<tr>
             <td><button data-recall="${s.f}" aria-pressed="${s.f===factor}" aria-label="Вернуть ×${fmt(s.f)}">×${fmt(s.f)}</button></td>
-            <td>${fmt(radial?s.radius:s.mass,4)}</td><td>${fmt(s.gravity,4)}</td>
+            <td>${both?fmt(s.mass,4)+' и '+fmt(s.radius,4):fmt(radial?s.radius:s.mass,4)}</td><td>${fmt(s.gravity,4)}</td>
             <td><button data-remove="${s.f}" aria-label="Убрать замер ×${fmt(s.f)}">×</button></td>
           </tr>`).join('')}</tbody>
         </table>` : '<p>Выбери множитель и нажми «Записать замер». Начни с ×1.</p>';
-      get('note-plot').innerHTML = plot(samples, axis, factor);
-      let comparison = 'Сохрани два разных значения, чтобы сравнить их.';
+      get('note-plot').innerHTML = plot(samples, both?'M и R':axis, factor);
+      let comparison = samples.length ? 'Чтобы увидеть изменение на графике, запиши другой множитель в этом режиме.' : '';
       if (samples.length > 1) {
         const a = samples[0], b = samples[samples.length-1];
         const ratio = b.f/a.f;
         const times = n => fmt(n,3)+(n >= 5 && Number.isInteger(n) ? ' раз' : ' раза');
-        comparison = `От ×${fmt(a.f)} до ×${fmt(b.f)} ${radial?'радиус вырос':'масса выросла'} в ${times(ratio)}. `+
+        if (both) {
+          comparison = `Масса и радиус выросли в ${times(ratio)}. Ускорение уменьшилось в ${times(ratio)}.`;
+        } else comparison = `От ×${fmt(a.f)} до ×${fmt(b.f)} ${radial?'радиус вырос':'масса выросла'} в ${times(ratio)}. `+
           (radial ? `Ускорение уменьшилось в ${times(ratio**2)}.` : `Ускорение выросло в ${times(ratio)}.`);
       }
       get('note-comparison').textContent = comparison;
-      get('note-law').querySelector('p').textContent = radial
+      get('note-law').querySelector('p').textContent = both
+        ? 'Если умножить массу и радиус на k, множитель для g равен k / k² = 1 / k. Сравни с изменением одного радиуса.'
+        : radial
         ? 'При одной массе произведение g · R² одинаково в каждой строке. При увеличении R в 3 раза делим g на 3². Проверь это на своих числах.'
         : 'При одном радиусе отношение g / M одинаково в каждой строке. Раздели ускорение на массу в двух строках и сравни результаты.';
     }
@@ -2809,7 +2851,7 @@ body.viewing {overflow:hidden}
       journal.refreshButtons();
       root.querySelectorAll('.motion-source span').forEach(el=>{
         el.textContent = document.getElementById('world-name').textContent+
-          (context.factor===1?'':' · '+context.axis+' × '+number(context.factor))+
+          (context.factor===1?'':' · '+journal.factorLabel(context))+
           ' · R ≈ '+number(planet.radius*C.EARTH_RADIUS_KM)+' км';
       });
       const fraction = get('drop-time').valueAsNumber / 120;
@@ -2990,9 +3032,9 @@ body.viewing {overflow:hidden}
           <div class="grav-values" aria-live="polite"></div>
         </section>
         <section class="card experiment">
-          <h2>Измени одну величину</h2>
+          <h2>Что изменим?</h2>
           <div class="segmented" id="vary">
-            <button data-axis="R">Радиус</button><button data-axis="M">Масса</button>
+            <button data-axis="R">Радиус</button><button data-axis="M">Масса</button><button data-axis="MR">Масса и радиус</button>
           </div>
           <div class="row"><span id="held"></span><button id="restore">Сначала</button></div>
           <details id="guess"><summary>Что будет при удвоении?</summary>
@@ -3068,7 +3110,13 @@ body.viewing {overflow:hidden}
     root.recall = point => {
       setAxis(point.axis);
       selectFactor(point.factor);
-      if (point.kind==='fall' || point.kind==='orbit') motion.recall(point);
+      if (point.kind==='fall' || point.kind==='orbit') {
+        motion.recall(point);
+      } else {
+        get('gravity-notes').open = true;
+        get('gravity-notes').querySelector('summary').focus();
+        get('gravity-notes').scrollIntoView({block:'nearest'});
+      }
     };
     function press(group,key,value) {
       root.querySelectorAll(group+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset[key]===String(value)));
@@ -3123,12 +3171,14 @@ body.viewing {overflow:hidden}
     }
     function render() {
       const radial=axis==='R';
-      values=C.gravityExperiment(base,radial?1:factor,radial?factor:1);
+      const both = axis === 'MR';
+      values=C.gravitySample(base,axis,factor);
       root.closest('.panel').mathPlanet={...base,...values,cube:false};
       press('#vary','axis',axis);
       press('#factors','factor',factor);
-      get('held').textContent=radial?'Масса неизменна':'Радиус неизменен';
-      const size=radial?factor:1;
+      get('held').textContent = both ? 'Один множитель для M и R'
+        : radial ? 'Масса неизменна' : 'Радиус неизменен';
+      const size=axis==='M'?1:factor;
       const scale=.94/Math.max(1,size);
       get('field-before').style.transform='scale('+scale+')';
       get('field-ball').style.transform='scale('+scale*size+')';
@@ -3140,7 +3190,11 @@ body.viewing {overflow:hidden}
       const change=values.gravityFactor;
       const area=values.areaFactor;
       const times=n=>fmt(n)+(n>=5 && Number.isInteger(n)?' раз':' раза');
-      get('relation').innerHTML=factor===1?
+      if (both) {
+        get('relation').innerHTML = factor === 1
+          ? 'При удвоении радиуса тяжесть всегда уменьшается вчетверо? Проверь, что будет, если удвоить ещё и массу.'
+          : `<strong>Тяжесть ×${fmt(change,4)}</strong>Масса ×${fmt(factor)}, квадрат радиуса ×${fmt(area)}. Множитель для g равен ${fmt(factor)} / ${fmt(area)} ≈ ${fmt(change,4)}.`;
+      } else get('relation').innerHTML=factor===1?
         `Множитель ×2 удвоит ${radial?'радиус':'массу'}. Как изменится ускорение g у поверхности?`:
         `<strong>Ускорение ${change>1?'выросло':'уменьшилось'} в ${times(change>1?change:1/change)}</strong>
         ${radial?'Площадь поверхности '+(area>1?'выросла':'уменьшилась')+' в '+times(area>1?area:1/area)+'. Делим исходное g на '+fmt(factor)+'².':'При том же радиусе умножаем исходное g на '+fmt(factor)+'.'}`;
@@ -3156,8 +3210,9 @@ body.viewing {overflow:hidden}
       get('verdict').textContent='';
       get('patch-hint').hidden=get('test-guess').hidden=get('repeat-guess').hidden=true;
       get('answers').hidden=false;
-      get('question').textContent=axis==='R'
-        ? 'Удвоим радиус, сохраним массу. Какой будет тяжесть по сравнению с исходной?'
+      get('question').textContent = axis==='MR'
+        ? 'Удвоим и массу, и радиус. Как изменится тяжесть относительно исходной?'
+        : axis==='R' ? 'Удвоим радиус, сохраним массу. Какой будет тяжесть по сравнению с исходной?'
         : 'Удвоим массу, сохраним радиус. Какой будет тяжесть по сравнению с исходной?';
       get('answers').innerHTML=[.25,.5,1,2,4].map(v=>`<button data-guess="${v}">×${fmt(v)}</button>`).join('');
     }
@@ -3198,7 +3253,8 @@ body.viewing {overflow:hidden}
       const change=values.gravityFactor;
       get('verdict').textContent=predictionText()+' В опыте ×'+fmt(change)+'. '+
         fmt(base.gravity,3)+' g⊕ × '+fmt(change)+' ≈ '+fmt(values.gravity,3)+' g⊕. '+
-        (axis==='R'?'Радиус удвоился, площадь выросла вчетверо (2 × 2). Осталась четверть прежней тяжести.':'При том же радиусе тяжесть удвоилась.');
+        (axis==='MR'?'Масса даёт множитель 2, квадрат радиуса даёт делитель 4. Получаем 2 / 4.':
+        axis==='R'?'Радиус удвоился, площадь выросла вчетверо (2 × 2). Осталась четверть прежней тяжести.':'При том же радиусе тяжесть удвоилась.');
       get('repeat-guess').hidden=false;
       get('repeat-guess').focus({preventScroll:true});
       get('verdict').scrollIntoView({block:'nearest'});
@@ -3251,7 +3307,7 @@ body.viewing {overflow:hidden}
   const C = window.SpaceLabCore;
   const {fmt} = window.SpaceLabUI;
 
-  function show(root, base) {
+  function show(root, base, openRadiusChallenge) {
     if (root.planet === base) return;
     const get = id => root.querySelector('#'+id);
     root.innerHTML = `
@@ -3292,7 +3348,30 @@ body.viewing {overflow:hidden}
         </section>
         <section class="card experiment">
           <h2>Та же масса в меньшем шаре</h2>
-          <p>Представь, что планета стала меньше, сохранив всё вещество. Что изменится сильнее — радиус или объём?</p>
+          <details id="density-guess">
+            <summary>Что будет, если уменьшить радиус вдвое?</summary>
+            <p>Масса планеты остаётся прежней. Во сколько раз вырастет средняя плотность?</p>
+            <div class="controls-row" id="density-bets" role="group" aria-label="Прогноз роста плотности">${[2,4,8].map(n=>`<button class="btn" data-bet="${n}" aria-pressed="false">×${n}</button>`).join('')}</div>
+            <p role="status" id="density-verdict"></p>
+            <details class="gravity-more" id="density-hint" hidden>
+              <summary>Сравнить площадь и объём</summary>
+              <p>Представь куб, разрезанный пополам по ширине, высоте и глубине.</p>
+              <div class="density-layers">
+                <figure>
+                  <div class="density-layer" aria-hidden="true"><b></b><span></span><span></span><span></span></div>
+                  <figcaption>Передний слой</figcaption>
+                </figure>
+                <figure>
+                  <div class="density-layer" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                  <figcaption>Задний слой</figcaption>
+                </figure>
+              </div>
+              <p>На передней грани видно 2 × 2 квадрата. За ней есть ещё один слой. У выделенного кубика ширина, высота и глубина вдвое меньше исходных. Какую часть всего объёма он занимает?</p>
+              <p>При уменьшении всех размеров вдвое объём шара меняется в том же отношении. Вся прежняя масса теперь занимает меньший объём. Оставишь свой прогноз или изменишь его?</p>
+            </details>
+            <button class="btn btn-primary" id="test-density" hidden>Проверить в опыте</button>
+            <button class="btn" id="repeat-density" hidden>Сделать новый прогноз</button>
+          </details>
           <div class="row"><label for="radius-part">Доля исходного радиуса</label><output id="radius-percent"></output></div>
           <input id="radius-part" type="range" min="50" max="100" step="1" value="100">
           <div class="row density-presets">
@@ -3301,13 +3380,10 @@ body.viewing {overflow:hidden}
             <button class="btn" data-part="100">Сначала</button>
           </div>
           <div id="density-result"></div>
-          <button class="btn" data-record id="record-density"></button>
-          <details id="density-guess">
-            <summary>Проверить догадку</summary>
-            <p>Если радиус уменьшить вдвое, во сколько раз вырастет средняя плотность?</p>
-            <div class="controls-row">${[2,4,8].map(n=>`<button class="btn" data-bet="${n}">В ${n} ${n===8?'раз':'раза'}</button>`).join('')}</div>
-            <p role="status" id="density-verdict"></p>
-          </details>
+          <div class="controls-row">
+            <button class="btn" data-record id="record-density"></button>
+            <button class="jump-chip" id="try-density-radius">Подобрать радиус по плотности →</button>
+          </div>
         </section>
       </div>
       <p class="law-scope dim">Это мысленный опыт. Размер задаёшь ты. Чтобы узнать, насколько на самом деле сожмётся вещество, нужно знать, как его плотность зависит от давления и температуры. Конструктор сохраняет исходные числа.</p>
@@ -3351,7 +3427,6 @@ body.viewing {overflow:hidden}
     const slider=get('radius-part');
     const densityFormula = window.SpaceLabFormulas.bind(get('density-formula'),'density');
     window.SpaceLabJournal.record(get('record-density'),()=>({kind:'density',percent:slider.valueAsNumber}));
-    root.recall = point => update(point.percent);
     function update(percent) {
       slider.value=percent;
       window.SpaceLabJournal.refreshButtons();
@@ -3362,7 +3437,7 @@ body.viewing {overflow:hidden}
       get('density-values').innerHTML=[
         ['Радиус',fmt(x.radius,3)+' R⊕'],['Объём',fmt(x.volume,3)+' V⊕'],['Плотность',fmt(x.density,3)+' ρ⊕']
       ].map(([k,v])=>`<div>${k}<strong>${v}</strong></div>`).join('');
-      get('density-result').innerHTML=percent===100?'Сейчас радиус и плотность исходные. Передвинь ползунок или сделай прогноз ниже.':
+      get('density-result').innerHTML=percent===100?'Сейчас радиус и плотность исходные.':
         `<strong>Объём · ${fmt(x.volumeRatio*100,3)}% от исходного</strong>
         Радиус × ${fmt(x.factor)} → объём × ${fmt(x.factor)}³.<br>
         Плотность × ${fmt(1/x.volumeRatio,3)}. Ускорение у поверхности × ${fmt(x.gravityFactor,3)}.`;
@@ -3373,16 +3448,65 @@ body.viewing {overflow:hidden}
         ['Плотность ρ = M / V',fmt(base.mass,4)+' / '+fmt(x.volume,4)+' ≈ '+fmt(x.density,4)+' ρ⊕'],
         ['Радиус R = ∛(M / ρ)','∛('+fmt(base.mass,4)+' / '+fmt(x.density,4)+') ≈ '+fmt(x.radius,4)+' R⊕']
       ].map(([label,v])=>`<div class="chain-row"><span>${label}</span><span class="val">${v}</span></div>`).join('');
-      get('density-verdict').textContent='';
       root.querySelectorAll('[data-part]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.part===percent));
+      return x;
     }
-    slider.oninput=()=>update(+slider.value);
-    root.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>update(+b.dataset.part));
-    get('density-guess').querySelector('summary').onclick=()=>{if(!get('density-guess').open) update(100);};
-    root.querySelectorAll('[data-bet]').forEach(b=>b.onclick=()=>{
-      update(50);
-      get('density-verdict').textContent='Твой прогноз ×'+b.dataset.bet+'. '+(+b.dataset.bet===8?'Совпало! ':'')+'Объём стал в 2 × 2 × 2 = 8 раз меньше. Та же масса в восьмой части объёма даёт плотность ×8.';
+
+    const guess = get('density-guess');
+    const bets = [...guess.querySelectorAll('[data-bet]')];
+    const hint = get('density-hint');
+    const verdict = get('density-verdict');
+    const test = get('test-density');
+    const repeat = get('repeat-density');
+    let firstGuess, prediction;
+    function resetPrediction() {
+      firstGuess = prediction = null;
+      verdict.textContent = '';
+      hint.open = false;
+      hint.hidden = test.hidden = repeat.hidden = true;
+      get('density-bets').hidden = false;
+      bets.forEach(button => button.setAttribute('aria-pressed', false));
+    }
+    function explore(percent) {
+      guess.open = false;
+      resetPrediction();
+      update(percent);
+    }
+    root.recall = point => explore(point.percent);
+    slider.oninput = () => explore(slider.valueAsNumber);
+    root.querySelectorAll('[data-part]').forEach(button => {
+      button.onclick = () => explore(Number(button.dataset.part));
     });
+    guess.querySelector('summary').onclick = () => {
+      if (!guess.open && prediction === null && slider.valueAsNumber !== 100) update(100);
+    };
+    function predictionText() {
+      if (firstGuess === prediction) return `Твой прогноз ×${prediction}.`;
+      return `Сначала ×${firstGuess}, теперь ×${prediction}.`;
+    }
+    bets.forEach(button => {
+      button.onclick = () => {
+        prediction = Number(button.dataset.bet);
+        firstGuess ??= prediction;
+        bets.forEach(choice => choice.setAttribute('aria-pressed', choice === button));
+        verdict.textContent = predictionText();
+        hint.hidden = test.hidden = false;
+      };
+    });
+    test.onclick = () => {
+      const result = update(50);
+      const densityFactor = 1 / result.volumeRatio;
+      verdict.textContent = `${predictionText()} В опыте плотность ×${fmt(densityFactor)}. Площадь поверхности уменьшилась в 4 раза (2 × 2), объём — в 8 раз (2 × 2 × 2). Вся масса оказалась в ${fmt(result.volumeRatio * 100)}% прежнего объёма.`;
+      hint.hidden = test.hidden = get('density-bets').hidden = true;
+      repeat.hidden = false;
+      repeat.focus({preventScroll:true});
+      verdict.scrollIntoView({block:'nearest'});
+    };
+    repeat.onclick = () => {
+      resetPrediction();
+      update(100);
+      bets[0].focus();
+    };
     get('depth').oninput=()=>{
       const d=+get('depth').value;
       const reading=C.uniformSphere(d/100);
@@ -3390,7 +3514,8 @@ body.viewing {overflow:hidden}
     };
     get('depth').oninput();
     get('density-back').onclick=()=>window.SpaceLabUI.navigateTo('planet','pw-workbench');
-    update(100);
+    get('try-density-radius').onclick = openRadiusChallenge;
+    explore(100);
     get('compression-math').onclick=()=>window.SpaceLabUI.navigateTo('math','mt-roots');
     root.planet=base;
   }
@@ -3787,7 +3912,7 @@ body.viewing {overflow:hidden}
       window.SpaceLabGravity.show($('gravity-lab'), currentPlanet);
     });
     $('pw-compression').addEventListener('activate', () => {
-      window.SpaceLabCompression.show($('compression-lab'),currentPlanet);
+      window.SpaceLabCompression.show($('compression-lab'), currentPlanet, () => openChallenge('pwc8'));
       renderMassRadiusChart();
     });
     function updateWorkbench(reset=false) {
@@ -4220,7 +4345,48 @@ body.viewing {overflow:hidden}
       { id: 'pwc5', tag: 'Сжатие', tagCls: 'badge-violet', title: 'Вызов 5 · Сжатая суперземля 8 M⊕', prompt: 'Для каменной планеты 8 M⊕ при средней плотности Земли ∛8 = 2 R⊕. Сколько выходит по модели (R ≈ M^0,27)?', answer: 1.75, tol: 0.05, unit: 'R⊕', explanation: '8^0,27 ≈ 1,75 R⊕ — радиус примерно на 12% меньше, чем при средней плотности Земли.' },
       { id: 'pwc6', tag: 'Сжатие', tagCls: 'badge-violet', title: 'Вызов 6 · Что стало с тяжестью?', prompt: 'Когда каменная планета 8 M⊕ сжалась с 2 R⊕ до 1,75 R⊕, тяжесть g на поверхности стала: (1 — меньше, 2 — больше, 3 — прежней)?', answer: 2, tol: 0.01, unit: '', explanation: 'Больше (2): поверхность ближе к центру, поэтому g = 8 / 1,75² ≈ 2,61 g⊕ вместо 2,0 g⊕.' },
       { id: 'pwc7', tag: 'Сжатие', tagCls: 'badge-violet', title: 'Вызов 7 · Оценка для гигантов', prompt: 'Какой радиус (в R⊕) даёт учебная кривая для газового гиганта в 10 раз тяжелее Юпитера (~3 180 M⊕)?', answer: 10, tol: 1.3, unit: 'R⊕', explanation: 'По таблице лаборатории около 10–11 R⊕. У настоящих гигантов радиус зависит также от возраста и нагрева.' },
-      { id: 'pwc8', tag: 'Сжатие', tagCls: 'badge-green', title: 'Вызов 8 · Возвращаем радиус', prompt: 'Масса не изменилась. Средняя плотность выросла в 27 раз. Во сколько раз уменьшился радиус?', answer: 3, unit: 'раза', explanation: 'Объём уменьшился в 27 раз. Радиус уменьшился в ∛27 = 3 раза.' }
+      {
+        id: 'pwc8', tag: 'Сжатие', tagCls: 'badge-green',
+        title: 'Вызов 8 · Возвращаем радиус',
+        prompt: 'Масса планеты осталась прежней, а средняя плотность выросла в 27 раз. Во сколько раз уменьшился радиус?',
+        unit: 'раз',
+        explanation: 'При той же массе объём уменьшился в 27 раз. Радиус, уменьшенный в 3 раза, даёт уменьшение объёма в 3 × 3 × 3 = 27 раз. Ищем этот множитель кубическим корнем ∛27.',
+        setup(card) {
+          const help = document.createElement('details');
+          help.className = 'gravity-more';
+          help.innerHTML = `<summary>Как связать плотность, объём и радиус?</summary>
+            <p>Плотность — это масса, делённая на объём. При той же массе рост плотности в 27 раз означает, что осталось 1/27 исходного объёма.</p>
+            <p>При сжатии шара уменьшаются три размера. Какое число нужно взять множителем трижды, чтобы получить 27?</p>`;
+          card.appendChild(help);
+        },
+        check(shrink, feedback) {
+          if (shrink < 1) {
+            feedback.classList.add('hint');
+            feedback.textContent = 'Во сколько раз уменьшаем радиус? Введи число не меньше 1. При 1 радиус останется прежним.';
+            return;
+          }
+          const {volumeRatio} = C.compressionExperiment({mass:1, radius:1, gravity:1}, 1 / shrink);
+          const growth = 1 / volumeRatio;
+          if (!Number.isFinite(growth)) {
+            feedback.classList.add('hint');
+            feedback.textContent = 'Число слишком велико для расчёта. Попробуй меньший множитель.';
+            return;
+          }
+          const entered = String(shrink).replace('.', ',');
+          const shown = growth < 1e8 ? UI.fmt(growth, 4) : growth.toExponential(3).replace('.', ',');
+          const hit = Math.abs(growth - 27) < 1e-10;
+          feedback.classList.add(hit ? 'ok' : 'hint');
+          const result = `При радиусе 1/${entered} от исходного плотность ×${shown}.`;
+          if (hit) {
+            feedback.textContent = `${result} Получилось! Как три изменившихся размера дали нужный объём?`;
+          } else if (shown === '27') {
+            feedback.textContent = `${result} Это округление. Какой множитель даст ровно 27?`;
+          } else {
+            const change = growth > 27 ? 'слабее' : 'сильнее';
+            feedback.textContent = `${result} Цель ×27. Попробуй уменьшить радиус ${change}. Масса прежняя.`;
+          }
+        }
+      }
     ];
 
     renderCavendish(2);
@@ -4229,11 +4395,12 @@ body.viewing {overflow:hidden}
     const chooseChallenge = UI.renderChallengeCards($('pw-challenges-grid'), planetChallenges, challenge => {
       $('pw-challenges').mathPlanet = challenge.mathPlanet;
     });
-    $('try-radius').onclick = () => {
-      chooseChallenge(0);
+    function openChallenge(id) {
+      chooseChallenge(planetChallenges.findIndex(challenge => challenge.id === id));
       UI.navigateTo('planet', 'pw-challenges');
-      $('pwc1-val').focus();
-    };
+      $(id+'-val').focus();
+    }
+    $('try-radius').onclick = () => openChallenge('pwc1');
     updateWorkbench();
   }
 

@@ -91,6 +91,12 @@
     };
   }
 
+  function gravitySample(base, axis, factor) {
+    const massFactor = axis === 'R' ? 1 : factor;
+    const radiusFactor = axis === 'M' ? 1 : factor;
+    return gravityExperiment(base, massFactor, radiusFactor);
+  }
+
   // Straight motion with a constant net force along the initial velocity (SI).
   function straightMotion(initial, force, mass, time) {
     const acceleration = force / mass;
@@ -307,7 +313,7 @@
     toSci,
     toEvenSci,
     classifyMaterial,
-    gravityExperiment,
+    gravityExperiment, gravitySample,
     probeFlight,
     freeFall,
     circularOrbit,

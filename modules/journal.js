@@ -9,6 +9,7 @@
     coast: ['Равномерное движение','t (с)','Путь (м)'],
     thrust: ['Разгон','t (с)','v (м/с)'],
     R: ['Радиус и притяжение','R (R⊕)','g (g⊕)'],
+    MR: ['Масса и радиус вместе','Общий множитель','g (g⊕)'],
     M: ['Масса и притяжение','M (M⊕)','g (g⊕)'],
     density: ['Сжатие недр','R (R⊕)','ρ (ρ⊕)'],
     fall: ['Падение','t (с)','Путь (м)'],
@@ -23,7 +24,7 @@
       return p.kind==='coast' || (between(p.mass,1,6) && between(p.force,0,12) && [0,3,6].includes(p.burn));
     }
     if (p.kind==='density') return Number.isInteger(p.percent) && between(p.percent,50,100);
-    if (!['M','R'].includes(p.axis) || !factors.includes(p.factor)) return false;
+    if (!['M','R','MR'].includes(p.axis) || !factors.includes(p.factor)) return false;
     if (p.kind===p.axis) return true;
     if (p.kind==='fall') return between(p.time,0,120) && between(p.mass,1,10);
     return p.kind==='orbit' && between(p.radius,125,400) && between(p.phase,0,100);
@@ -119,11 +120,14 @@
     UI.navigateTo('journal');
     document.getElementById('tab-mod-journal').focus({preventScroll:true});
   }
+  function factorLabel({axis, factor}) {
+    return (axis === 'MR' ? 'M и R' : axis)+' × '+number(factor);
+  }
   function titleFor(p) {
     let title = series[p.kind][0];
     if (p.kind==='coast' || p.kind==='thrust') title += ' · '+p.initial+' м/с в начале';
     if (p.kind==='thrust') title += ' · '+p.mass+' кг · '+p.force+' Н на '+p.burn+' с';
-    if (p.kind==='fall' || p.kind==='orbit') title += ' · '+p.axis+' × '+number(p.factor);
+    if (p.kind==='fall' || p.kind==='orbit') title += ' · '+factorLabel(p);
     if (p.kind==='fall') title += ' · '+p.mass+' кг';
     return title;
   }
@@ -136,7 +140,7 @@
       const x = C.compressionExperiment(world,p.percent/100);
       return [x.radius,x.density];
     }
-    const x = C.gravityExperiment(world,p.axis==='M'?p.factor:1,p.axis==='R'?p.factor:1);
+    const x = C.gravitySample(world,p.axis,p.factor);
     if (p.kind==='fall') {
       const f = C.freeFall(x,p.time/120);
       return [f.time,f.distance];
@@ -145,6 +149,7 @@
       const o = C.circularOrbit(x,p.radius/100);
       return [o.radius/1000,o.speed/1000];
     }
+    if (p.axis==='MR') return [p.factor,x.gravity];
     return [p.axis==='M'?x.mass:x.radius,x.gravity];
   }
   function graph(rows, horizontal, vertical) {
@@ -233,7 +238,7 @@
           <tbody>${rows.map(({x,y,p})=>`<tr><td>${number(x)}</td><td>${number(y)}</td>
             <td><button class="btn">${p.kind==='orbit'?p.phase+'% круга':'К опыту'} →</button></td>
             <td><button aria-label="Удалить этот замер">×</button></td></tr>`).join('')}</tbody></table>
-          ${graph(rows,horizontal,vertical)||'<p class="dim">Измени одну величину и запиши ещё один замер для графика.</p>'}</div>`;
+          ${graph(rows,horizontal,vertical)||'<p class="dim">Измени условия и запиши ещё один замер для графика.</p>'}</div>`;
         section.querySelectorAll('tbody tr').forEach((tr,i)=>{
           const [load,drop] = tr.querySelectorAll('button');
           load.onclick = () => restore(w,rows[i].p);
@@ -244,7 +249,7 @@
     }
     root.addEventListener('activate',render);
   }
-  window.SpaceLabJournal = {usePlanet,save,has,remove,record,refreshButtons,storageNote,open,factors,
+  window.SpaceLabJournal = {usePlanet,save,has,remove,record,refreshButtons,storageNote,open,factors,factorLabel,
     setup(callback) {
       restore = callback;
       document.getElementById('save-planet').onclick = () => {save();open();};

@@ -788,9 +788,18 @@ body.viewing {overflow:hidden}
 #compression-lab [aria-pressed=true] {background:var(--violet-soft); border-color:var(--accent); color:white}
 #density-result {padding:16px; background:var(--bg-elevated); border-radius:14px; margin:16px 0 6px; color:var(--text-muted)}
 #density-result strong {display:block; color:var(--amber); margin-bottom:6px}
-#density-guess summary {min-height:44px; color:var(--accent)}
-#density-guess summary::after {content:'+';margin-left:auto}
-#density-guess[open] summary::after {content:'−'}
+#density-guess > summary {min-height:44px; color:var(--accent)}
+#density-guess > summary::after {content:'+';margin-left:auto}
+#density-guess[open] > summary::after {content:'−'}
+#density-verdict {color:var(--cyan)}
+.density-layers {display:flex; justify-content:center; gap:16px; margin:12px 0}
+.density-layers figure {margin:0; text-align:center; color:var(--text-muted); font-size:14px}
+.density-layer {
+  display:grid; grid-template-columns:repeat(2, 1fr); gap:2px;
+  width:64px; aspect-ratio:1; margin:0 auto 6px; color:var(--cyan);
+}
+.density-layer > * {border:1px solid currentColor; background:#9ae4ff22}
+.density-layer > b {background:var(--amber); color:var(--amber)}
 @media (max-width:740px) {
   .section-ball {max-height:206px}
   .density-presets button {padding-inline:7px}

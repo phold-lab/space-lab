@@ -129,7 +129,7 @@
       journal.refreshButtons();
       root.querySelectorAll('.motion-source span').forEach(el=>{
         el.textContent = document.getElementById('world-name').textContent+
-          (context.factor===1?'':' · '+context.axis+' × '+number(context.factor))+
+          (context.factor===1?'':' · '+journal.factorLabel(context))+
           ' · R ≈ '+number(planet.radius*C.EARTH_RADIUS_KM)+' км';
       });
       const fraction = get('drop-time').valueAsNumber / 120;

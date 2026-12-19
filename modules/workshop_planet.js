@@ -386,7 +386,7 @@
       window.SpaceLabGravity.show($('gravity-lab'), currentPlanet);
     });
     $('pw-compression').addEventListener('activate', () => {
-      window.SpaceLabCompression.show($('compression-lab'),currentPlanet);
+      window.SpaceLabCompression.show($('compression-lab'), currentPlanet, () => openChallenge('pwc8'));
       renderMassRadiusChart();
     });
     function updateWorkbench(reset=false) {
@@ -819,7 +819,48 @@
       { id: 'pwc5', tag: 'Сжатие', tagCls: 'badge-violet', title: 'Вызов 5 · Сжатая суперземля 8 M⊕', prompt: 'Для каменной планеты 8 M⊕ при средней плотности Земли ∛8 = 2 R⊕. Сколько выходит по модели (R ≈ M^0,27)?', answer: 1.75, tol: 0.05, unit: 'R⊕', explanation: '8^0,27 ≈ 1,75 R⊕ — радиус примерно на 12% меньше, чем при средней плотности Земли.' },
       { id: 'pwc6', tag: 'Сжатие', tagCls: 'badge-violet', title: 'Вызов 6 · Что стало с тяжестью?', prompt: 'Когда каменная планета 8 M⊕ сжалась с 2 R⊕ до 1,75 R⊕, тяжесть g на поверхности стала: (1 — меньше, 2 — больше, 3 — прежней)?', answer: 2, tol: 0.01, unit: '', explanation: 'Больше (2): поверхность ближе к центру, поэтому g = 8 / 1,75² ≈ 2,61 g⊕ вместо 2,0 g⊕.' },
       { id: 'pwc7', tag: 'Сжатие', tagCls: 'badge-violet', title: 'Вызов 7 · Оценка для гигантов', prompt: 'Какой радиус (в R⊕) даёт учебная кривая для газового гиганта в 10 раз тяжелее Юпитера (~3 180 M⊕)?', answer: 10, tol: 1.3, unit: 'R⊕', explanation: 'По таблице лаборатории около 10–11 R⊕. У настоящих гигантов радиус зависит также от возраста и нагрева.' },
-      { id: 'pwc8', tag: 'Сжатие', tagCls: 'badge-green', title: 'Вызов 8 · Возвращаем радиус', prompt: 'Масса не изменилась. Средняя плотность выросла в 27 раз. Во сколько раз уменьшился радиус?', answer: 3, unit: 'раза', explanation: 'Объём уменьшился в 27 раз. Радиус уменьшился в ∛27 = 3 раза.' }
+      {
+        id: 'pwc8', tag: 'Сжатие', tagCls: 'badge-green',
+        title: 'Вызов 8 · Возвращаем радиус',
+        prompt: 'Масса планеты осталась прежней, а средняя плотность выросла в 27 раз. Во сколько раз уменьшился радиус?',
+        unit: 'раз',
+        explanation: 'При той же массе объём уменьшился в 27 раз. Радиус, уменьшенный в 3 раза, даёт уменьшение объёма в 3 × 3 × 3 = 27 раз. Ищем этот множитель кубическим корнем ∛27.',
+        setup(card) {
+          const help = document.createElement('details');
+          help.className = 'gravity-more';
+          help.innerHTML = `<summary>Как связать плотность, объём и радиус?</summary>
+            <p>Плотность — это масса, делённая на объём. При той же массе рост плотности в 27 раз означает, что осталось 1/27 исходного объёма.</p>
+            <p>При сжатии шара уменьшаются три размера. Какое число нужно взять множителем трижды, чтобы получить 27?</p>`;
+          card.appendChild(help);
+        },
+        check(shrink, feedback) {
+          if (shrink < 1) {
+            feedback.classList.add('hint');
+            feedback.textContent = 'Во сколько раз уменьшаем радиус? Введи число не меньше 1. При 1 радиус останется прежним.';
+            return;
+          }
+          const {volumeRatio} = C.compressionExperiment({mass:1, radius:1, gravity:1}, 1 / shrink);
+          const growth = 1 / volumeRatio;
+          if (!Number.isFinite(growth)) {
+            feedback.classList.add('hint');
+            feedback.textContent = 'Число слишком велико для расчёта. Попробуй меньший множитель.';
+            return;
+          }
+          const entered = String(shrink).replace('.', ',');
+          const shown = growth < 1e8 ? UI.fmt(growth, 4) : growth.toExponential(3).replace('.', ',');
+          const hit = Math.abs(growth - 27) < 1e-10;
+          feedback.classList.add(hit ? 'ok' : 'hint');
+          const result = `При радиусе 1/${entered} от исходного плотность ×${shown}.`;
+          if (hit) {
+            feedback.textContent = `${result} Получилось! Как три изменившихся размера дали нужный объём?`;
+          } else if (shown === '27') {
+            feedback.textContent = `${result} Это округление. Какой множитель даст ровно 27?`;
+          } else {
+            const change = growth > 27 ? 'слабее' : 'сильнее';
+            feedback.textContent = `${result} Цель ×27. Попробуй уменьшить радиус ${change}. Масса прежняя.`;
+          }
+        }
+      }
     ];
 
     renderCavendish(2);
@@ -828,11 +869,12 @@
     const chooseChallenge = UI.renderChallengeCards($('pw-challenges-grid'), planetChallenges, challenge => {
       $('pw-challenges').mathPlanet = challenge.mathPlanet;
     });
-    $('try-radius').onclick = () => {
-      chooseChallenge(0);
+    function openChallenge(id) {
+      chooseChallenge(planetChallenges.findIndex(challenge => challenge.id === id));
       UI.navigateTo('planet', 'pw-challenges');
-      $('pwc1-val').focus();
-    };
+      $(id+'-val').focus();
+    }
+    $('try-radius').onclick = () => openChallenge('pwc1');
     updateWorkbench();
   }
 

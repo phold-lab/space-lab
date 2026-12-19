@@ -3,7 +3,7 @@
   const C = window.SpaceLabCore;
   const {fmt} = window.SpaceLabUI;
 
-  function show(root, base) {
+  function show(root, base, openRadiusChallenge) {
     if (root.planet === base) return;
     const get = id => root.querySelector('#'+id);
     root.innerHTML = `
@@ -44,7 +44,30 @@
         </section>
         <section class="card experiment">
           <h2>Та же масса в меньшем шаре</h2>
-          <p>Представь, что планета стала меньше, сохранив всё вещество. Что изменится сильнее — радиус или объём?</p>
+          <details id="density-guess">
+            <summary>Что будет, если уменьшить радиус вдвое?</summary>
+            <p>Масса планеты остаётся прежней. Во сколько раз вырастет средняя плотность?</p>
+            <div class="controls-row" id="density-bets" role="group" aria-label="Прогноз роста плотности">${[2,4,8].map(n=>`<button class="btn" data-bet="${n}" aria-pressed="false">×${n}</button>`).join('')}</div>
+            <p role="status" id="density-verdict"></p>
+            <details class="gravity-more" id="density-hint" hidden>
+              <summary>Сравнить площадь и объём</summary>
+              <p>Представь куб, разрезанный пополам по ширине, высоте и глубине.</p>
+              <div class="density-layers">
+                <figure>
+                  <div class="density-layer" aria-hidden="true"><b></b><span></span><span></span><span></span></div>
+                  <figcaption>Передний слой</figcaption>
+                </figure>
+                <figure>
+                  <div class="density-layer" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                  <figcaption>Задний слой</figcaption>
+                </figure>
+              </div>
+              <p>На передней грани видно 2 × 2 квадрата. За ней есть ещё один слой. У выделенного кубика ширина, высота и глубина вдвое меньше исходных. Какую часть всего объёма он занимает?</p>
+              <p>При уменьшении всех размеров вдвое объём шара меняется в том же отношении. Вся прежняя масса теперь занимает меньший объём. Оставишь свой прогноз или изменишь его?</p>
+            </details>
+            <button class="btn btn-primary" id="test-density" hidden>Проверить в опыте</button>
+            <button class="btn" id="repeat-density" hidden>Сделать новый прогноз</button>
+          </details>
           <div class="row"><label for="radius-part">Доля исходного радиуса</label><output id="radius-percent"></output></div>
           <input id="radius-part" type="range" min="50" max="100" step="1" value="100">
           <div class="row density-presets">
@@ -53,13 +76,10 @@
             <button class="btn" data-part="100">Сначала</button>
           </div>
           <div id="density-result"></div>
-          <button class="btn" data-record id="record-density"></button>
-          <details id="density-guess">
-            <summary>Проверить догадку</summary>
-            <p>Если радиус уменьшить вдвое, во сколько раз вырастет средняя плотность?</p>
-            <div class="controls-row">${[2,4,8].map(n=>`<button class="btn" data-bet="${n}">В ${n} ${n===8?'раз':'раза'}</button>`).join('')}</div>
-            <p role="status" id="density-verdict"></p>
-          </details>
+          <div class="controls-row">
+            <button class="btn" data-record id="record-density"></button>
+            <button class="jump-chip" id="try-density-radius">Подобрать радиус по плотности →</button>
+          </div>
         </section>
       </div>
       <p class="law-scope dim">Это мысленный опыт. Размер задаёшь ты. Чтобы узнать, насколько на самом деле сожмётся вещество, нужно знать, как его плотность зависит от давления и температуры. Конструктор сохраняет исходные числа.</p>
@@ -103,7 +123,6 @@
     const slider=get('radius-part');
     const densityFormula = window.SpaceLabFormulas.bind(get('density-formula'),'density');
     window.SpaceLabJournal.record(get('record-density'),()=>({kind:'density',percent:slider.valueAsNumber}));
-    root.recall = point => update(point.percent);
     function update(percent) {
       slider.value=percent;
       window.SpaceLabJournal.refreshButtons();
@@ -114,7 +133,7 @@
       get('density-values').innerHTML=[
         ['Радиус',fmt(x.radius,3)+' R⊕'],['Объём',fmt(x.volume,3)+' V⊕'],['Плотность',fmt(x.density,3)+' ρ⊕']
       ].map(([k,v])=>`<div>${k}<strong>${v}</strong></div>`).join('');
-      get('density-result').innerHTML=percent===100?'Сейчас радиус и плотность исходные. Передвинь ползунок или сделай прогноз ниже.':
+      get('density-result').innerHTML=percent===100?'Сейчас радиус и плотность исходные.':
         `<strong>Объём · ${fmt(x.volumeRatio*100,3)}% от исходного</strong>
         Радиус × ${fmt(x.factor)} → объём × ${fmt(x.factor)}³.<br>
         Плотность × ${fmt(1/x.volumeRatio,3)}. Ускорение у поверхности × ${fmt(x.gravityFactor,3)}.`;
@@ -125,16 +144,65 @@
         ['Плотность ρ = M / V',fmt(base.mass,4)+' / '+fmt(x.volume,4)+' ≈ '+fmt(x.density,4)+' ρ⊕'],
         ['Радиус R = ∛(M / ρ)','∛('+fmt(base.mass,4)+' / '+fmt(x.density,4)+') ≈ '+fmt(x.radius,4)+' R⊕']
       ].map(([label,v])=>`<div class="chain-row"><span>${label}</span><span class="val">${v}</span></div>`).join('');
-      get('density-verdict').textContent='';
       root.querySelectorAll('[data-part]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.part===percent));
+      return x;
     }
-    slider.oninput=()=>update(+slider.value);
-    root.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>update(+b.dataset.part));
-    get('density-guess').querySelector('summary').onclick=()=>{if(!get('density-guess').open) update(100);};
-    root.querySelectorAll('[data-bet]').forEach(b=>b.onclick=()=>{
-      update(50);
-      get('density-verdict').textContent='Твой прогноз ×'+b.dataset.bet+'. '+(+b.dataset.bet===8?'Совпало! ':'')+'Объём стал в 2 × 2 × 2 = 8 раз меньше. Та же масса в восьмой части объёма даёт плотность ×8.';
+
+    const guess = get('density-guess');
+    const bets = [...guess.querySelectorAll('[data-bet]')];
+    const hint = get('density-hint');
+    const verdict = get('density-verdict');
+    const test = get('test-density');
+    const repeat = get('repeat-density');
+    let firstGuess, prediction;
+    function resetPrediction() {
+      firstGuess = prediction = null;
+      verdict.textContent = '';
+      hint.open = false;
+      hint.hidden = test.hidden = repeat.hidden = true;
+      get('density-bets').hidden = false;
+      bets.forEach(button => button.setAttribute('aria-pressed', false));
+    }
+    function explore(percent) {
+      guess.open = false;
+      resetPrediction();
+      update(percent);
+    }
+    root.recall = point => explore(point.percent);
+    slider.oninput = () => explore(slider.valueAsNumber);
+    root.querySelectorAll('[data-part]').forEach(button => {
+      button.onclick = () => explore(Number(button.dataset.part));
     });
+    guess.querySelector('summary').onclick = () => {
+      if (!guess.open && prediction === null && slider.valueAsNumber !== 100) update(100);
+    };
+    function predictionText() {
+      if (firstGuess === prediction) return `Твой прогноз ×${prediction}.`;
+      return `Сначала ×${firstGuess}, теперь ×${prediction}.`;
+    }
+    bets.forEach(button => {
+      button.onclick = () => {
+        prediction = Number(button.dataset.bet);
+        firstGuess ??= prediction;
+        bets.forEach(choice => choice.setAttribute('aria-pressed', choice === button));
+        verdict.textContent = predictionText();
+        hint.hidden = test.hidden = false;
+      };
+    });
+    test.onclick = () => {
+      const result = update(50);
+      const densityFactor = 1 / result.volumeRatio;
+      verdict.textContent = `${predictionText()} В опыте плотность ×${fmt(densityFactor)}. Площадь поверхности уменьшилась в 4 раза (2 × 2), объём — в 8 раз (2 × 2 × 2). Вся масса оказалась в ${fmt(result.volumeRatio * 100)}% прежнего объёма.`;
+      hint.hidden = test.hidden = get('density-bets').hidden = true;
+      repeat.hidden = false;
+      repeat.focus({preventScroll:true});
+      verdict.scrollIntoView({block:'nearest'});
+    };
+    repeat.onclick = () => {
+      resetPrediction();
+      update(100);
+      bets[0].focus();
+    };
     get('depth').oninput=()=>{
       const d=+get('depth').value;
       const reading=C.uniformSphere(d/100);
@@ -142,7 +210,8 @@
     };
     get('depth').oninput();
     get('density-back').onclick=()=>window.SpaceLabUI.navigateTo('planet','pw-workbench');
-    update(100);
+    get('try-density-radius').onclick = openRadiusChallenge;
+    explore(100);
     get('compression-math').onclick=()=>window.SpaceLabUI.navigateTo('math','mt-roots');
     root.planet=base;
   }
